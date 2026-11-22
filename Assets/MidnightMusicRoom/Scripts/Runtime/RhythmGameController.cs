@@ -1,0 +1,354 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using TMPro;
+using MidnightMusicRoom.Core;
+
+namespace MidnightMusicRoom
+{
+    public class RhythmGameController : MonoBehaviour
+    {
+        [Header("Replaceable foundation assets")]
+        public MusicTrack musicTrack;
+        public CameraProfile cameraProfile;
+        public LevelLayout levelLayout;
+        public TMP_FontAsset font;
+        [Header("Scene progression")]
+        public bool isTutorial;
+        public bool autoStartOnLoad;
+        public string nextScene="";
+        public string stageTitle="";
+        public int TutorialDirectionMask { get; private set; }
+        public bool TutorialAttackComplete { get; private set; }
+        public bool TutorialDodgeComplete { get; private set; }
+        public bool TutorialComplete => TutorialDirectionMask==15&&TutorialAttackComplete&&TutorialDodgeComplete;
+        [Min(.5f)] public float cellSize=1.2f;
+        public GameSimulation Simulation { get; private set; }
+        public BeatClock Clock { get; private set; }
+        public FixedCameraRig CameraRig { get; private set; }
+        public Transform GroundAnchor { get; private set; }
+        public bool HasStarted { get; private set; }
+        public bool Paused { get; private set; }
+        public bool DebugGrid { get; private set; }
+        public string Feedback { get; private set; }="";
+        GameHud hud;
+        RhythmAudio audioSystem;
+        FloorPulse floorPulse;
+        Transform actorRoot,gridRoot;
+        Actor player;
+        readonly Dictionary<int,Actor> enemies=new Dictionary<int,Actor>();
+        readonly Dictionary<int,PlayerCommand> queued=new Dictionary<int,PlayerCommand>();
+        readonly List<LineRenderer> warnings=new List<LineRenderer>();
+        Material warningMaterial;
+        Material healthFull,healthEmpty;
+        double feedbackUntil;
+        float pausedAt;
+        readonly HudSnapshot snapshot=new HudSnapshot();
+
+        void Awake()
+        {
+            Application.runInBackground=true;
+            if(musicTrack==null) musicTrack=ScriptableObject.CreateInstance<MusicTrack>();
+            if(cameraProfile==null) cameraProfile=ScriptableObject.CreateInstance<CameraProfile>();
+            if(!musicTrack.Validate(out string error)) throw new System.InvalidOperationException(error);
+            Simulation=new GameSimulation(levelLayout!=null?levelLayout.CreateDefinition():null);
+            Simulation.EventRaised+=OnSimulationEvent;
+            var env=levelLayout!=null&&!levelLayout.usePrototypeDecor?SceneEnvironment.BuildGeneric(Simulation.Level,cellSize):SceneEnvironment.Build(cellSize);
+            floorPulse=env.GetComponent<FloorPulse>();
+            warningMaterial=PrimitiveFactory.Material("LowSweepWarning",Palette.Warning,1.0f);
+            healthFull=PrimitiveFactory.Material("EnemyHealth_Filled",Palette.Accent,.5f);
+            healthEmpty=PrimitiveFactory.Material("EnemyHealth_Empty",Palette.Shadow);
+            actorRoot=new GameObject("Actors_ReplaceVisualChildrenTomorrow").transform;
+            GroundAnchor=new GameObject("PlayerGroundAnchor_NoJump_NoYaw").transform;
+            GroundAnchor.position=World(Simulation.PlayerCell);
+            CameraRig=new GameObject("CameraRig_Independent").AddComponent<FixedCameraRig>();
+            CameraRig.Initialize(GroundAnchor,cameraProfile);
+            var occlusion=CameraRig.gameObject.AddComponent<CameraWallOcclusion>();
+            occlusion.camera=CameraRig.OutputCamera;occlusion.target=GroundAnchor;
+            audioSystem=gameObject.AddComponent<RhythmAudio>();audioSystem.Initialize();
+            audioSystem.PrepareTrack(musicTrack);
+            Clock=new BeatClock();Clock.Beat+=OnBeat;Clock.MidBeat+=OnMidBeat;
+            hud=GameHud.Create(font);
+            hud.StartRequested=StartRun;hud.RestartRequested=ContinueOrRestart;hud.PauseRequested=TogglePause;
+            CreateActors();CreateDebugGrid();RenderHud();
+            if(autoStartOnLoad)StartRun();
+        }
+        public Vector3 World(Cell p){return new Vector3(p.X*cellSize,0,p.Z*cellSize);}
+        void CreateActors()
+        {
+            if(player!=null && enemies.Count==Simulation.Enemies.Count)
+            {
+                player.ResetPose(World(Simulation.PlayerCell));
+                foreach(var e in Simulation.Enemies){enemies[e.Id].ResetPose(World(e.Cell));enemies[e.Id].SetHealth(e.Health,healthFull,healthEmpty);}
+                GroundAnchor.position=World(Simulation.PlayerCell);return;
+            }
+            foreach(Transform child in actorRoot) Destroy(child.gameObject);
+            enemies.Clear();
+            player=CreateActor("Girl_GridRoot",World(Simulation.PlayerCell),false,false);
+            CameraRig.GetComponent<CameraWallOcclusion>().target=player.root;
+            foreach(var e in Simulation.Enemies)
+            {
+                var a=CreateActor("Doll_"+e.Id,World(e.Cell),true,e.Kind==EnemyKind.Sweeper);
+                a.healthRoot=new GameObject("EnemyHealth").transform;a.healthRoot.SetParent(a.root,false);
+                a.healthRoot.localPosition=Vector3.up*1.55f;
+                a.healthPips=new Renderer[e.MaxHealth];
+                for(int i=0;i<e.MaxHealth;i++)a.healthPips[i]=PrimitiveFactory.Create("HP_"+i,PrimitiveType.Cube,a.healthRoot,new Vector3((i-(e.MaxHealth-1)*.5f)*.18f,0,0),new Vector3(.14f,.06f,.08f),healthFull).GetComponent<Renderer>();
+                enemies[e.Id]=a;
+            }
+            GroundAnchor.position=World(Simulation.PlayerCell);
+        }
+        Actor CreateActor(string name,Vector3 position,bool doll,bool sweeper)
+        {
+            var root=new GameObject(name).transform;root.SetParent(actorRoot);root.position=position;
+            var visual=doll?ActorFactory.CreateDoll(root,sweeper):ActorFactory.CreateGirl(root);
+            var actor=new Actor{root=root,visual=visual,from=position,to=position,start=-100,duration=.4f,hammer=FindChild(visual,"HammerPivot"),sweep=FindChild(visual,"SweepPivot")};
+            actor.renderers=visual.GetComponentsInChildren<Renderer>();actor.colors=new Color[actor.renderers.Length];
+            for(int i=0;i<actor.renderers.Length;i++)actor.colors[i]=actor.renderers[i].sharedMaterial.GetColor("_BaseColor");
+            return actor;
+        }
+        static Transform FindChild(Transform root,string name)
+        {
+            foreach(var t in root.GetComponentsInChildren<Transform>()) if(t.name==name)return t;
+            return null;
+        }
+        public void StartRun()
+        {
+            if(HasStarted)return;
+            HasStarted=true;Paused=false;queued.Clear();
+            double origin=AudioSettings.dspTime+.25;
+            Clock.Start(musicTrack,origin);audioSystem.StartTrack(musicTrack,origin);
+            SetFeedback("跟着四拍灯，准备出发");
+        }
+        public void RestartRun()
+        {
+            if(Paused) TogglePause();
+            TutorialDirectionMask=0;TutorialAttackComplete=TutorialDodgeComplete=false;
+            Simulation.Reset();HasStarted=false;queued.Clear();CreateActors();ClearWarnings();StartRun();
+            floorPulse.ResetPattern();
+        }
+        public void ContinueOrRestart()
+        {
+            if(isTutorial&&Simulation.State==RunState.Won&&!string.IsNullOrEmpty(nextScene))
+                UnityEngine.SceneManagement.SceneManager.LoadScene(nextScene);
+            else RestartRun();
+        }
+        public void TogglePause()
+        {
+            if(!HasStarted || Simulation.State!=RunState.Running)return;
+            Paused=!Paused;
+            if(Paused) pausedAt=Time.unscaledTime;
+            else
+            {
+                float gap=Time.unscaledTime-pausedAt; player.ShiftTime(gap);
+                foreach(var a in enemies.Values) a.ShiftTime(gap);
+            }
+            Clock.SetPaused(Paused);audioSystem.Pause(Paused);queued.Clear();
+        }
+        void Update()
+        {
+            var k=CanReadKeyboard()?Keyboard.current:null;
+            if(k!=null)
+            {
+                if(k.rKey.wasPressedThisFrame)RestartRun();
+                else if(k.enterKey.wasPressedThisFrame)
+                {if(!HasStarted)StartRun();else if(isTutorial&&Simulation.State==RunState.Won)ContinueOrRestart();}
+                if(k.escapeKey.wasPressedThisFrame)TogglePause();
+                if(k.f1Key.wasPressedThisFrame){DebugGrid=!DebugGrid;gridRoot.gameObject.SetActive(DebugGrid);}
+            }
+            if(HasStarted&&!Paused)
+            {
+                Clock.Tick();
+                if(k!=null&&Simulation.State==RunState.Running)
+                {
+                    PlayerCommand c=PlayerCommand.None;
+                    if(k.spaceKey.wasPressedThisFrame)c=PlayerCommand.Jump;
+                    else if(k.wKey.wasPressedThisFrame||k.upArrowKey.wasPressedThisFrame)c=PlayerCommand.North;
+                    else if(k.sKey.wasPressedThisFrame||k.downArrowKey.wasPressedThisFrame)c=PlayerCommand.South;
+                    else if(k.aKey.wasPressedThisFrame||k.leftArrowKey.wasPressedThisFrame)c=PlayerCommand.West;
+                    else if(k.dKey.wasPressedThisFrame||k.rightArrowKey.wasPressedThisFrame)c=PlayerCommand.East;
+                    if(c!=PlayerCommand.None)SubmitCommand(c);
+                }
+            }
+            if(!Paused) AnimateActors();
+            RenderHud();
+        }
+        public bool SubmitCommand(PlayerCommand command)
+        {
+            if(!HasStarted||Paused||Simulation.State!=RunState.Running)return false;
+            if(BlockTutorialExit(command))return false;
+            int beat=Clock.NearestBeat(out double error);
+            if(beat<4||System.Math.Abs(error)>musicTrack.timingWindowSeconds){SetFeedback("稍等拍点 · 看四拍灯");return false;}
+            int gameBeat=beat-4;
+            if(beat>Clock.CurrentBeat)
+            {
+                if(queued.ContainsKey(gameBeat)){SetFeedback("每拍只做一个动作");return false;}
+                queued[gameBeat]=command; return true;
+            }
+            bool accepted=Simulation.TryPlayerAction(command,gameBeat);
+            if(!accepted)SetFeedback("每拍只做一个动作");
+            return accepted;
+        }
+        bool BlockTutorialExit(PlayerCommand command)
+        {
+            if(!isTutorial||TutorialComplete||command==PlayerCommand.None||command==PlayerCommand.Jump)return false;
+            if(Simulation.PlayerCell+GameSimulation.DirectionFor(command)!=Simulation.Level.Exit)return false;
+            SetFeedback("先完成四向移动、挥槌击败和大跳躲避");return true;
+        }
+        static bool CanReadKeyboard()
+        {
+            if(!Application.isFocused)return false;
+#if UNITY_EDITOR
+            var window=UnityEditor.EditorWindow.focusedWindow;
+            return window!=null&&window.GetType().Name=="GameView";
+#else
+            return true;
+#endif
+        }
+        void OnBeat(int beat)
+        {
+            floorPulse.SetBeat(beat,1,beat%4==0);
+            if(beat<4)return;
+            int gameBeat=beat-4;
+            PlayerCommand command;
+            queued.TryGetValue(gameBeat,out command);queued.Remove(gameBeat);
+            if(BlockTutorialExit(command))command=PlayerCommand.None;
+            Simulation.BeginBeat(gameBeat,command);UpdateWarnings();
+            var near=new List<Transform>();
+            foreach(var e in Simulation.Enemies)if(e.IsActive&&e.Cell.ManhattanDistance(Simulation.PlayerCell)<=3)near.Add(enemies[e.Id].root);
+            CameraRig.GetComponent<CameraWallOcclusion>().additionalTargets=near.ToArray();
+        }
+        void OnMidBeat(int beat){if(beat>=4){Simulation.ResolveMidBeat(beat-4);UpdateWarnings();}}
+        void OnSimulationEvent(SimulationEvent e)
+        {
+            float duration=(float)musicTrack.Interval(System.Math.Max(0,e.Beat+4))*.70f;
+            switch(e.Kind)
+            {
+                case SimulationEventKind.PlayerMoved:
+                    Cell moved=e.To-e.From;
+                    TutorialDirectionMask|=moved.Z>0?1:moved.Z<0?2:moved.X<0?4:8;
+                    player.Move(World(e.To),duration,.24f); Face(player,Simulation.Facing);SetFeedback("踩拍");break;
+                case SimulationEventKind.PlayerAttacked:
+                    player.attackStart=Time.unscaledTime;Face(player,Simulation.Facing);audioSystem.Hit();SetFeedback("挥槌命中");break;
+                case SimulationEventKind.PlayerJumped:
+                    player.Move(World(e.To),duration*1.14f,1.0f);audioSystem.Jump();SetFeedback("大跳 · 躲避低扫");break;
+                case SimulationEventKind.PlayerBlocked:SetFeedback("前方有墙或家具");break;
+                case SimulationEventKind.EnemyMoved:
+                    enemies[e.ActorId].Move(World(e.To),duration,.13f);Face(enemies[e.ActorId],e.To-e.From);break;
+                case SimulationEventKind.EnemyTelegraphed:Face(enemies[e.ActorId],e.To-e.From);SetFeedback("布偶抬手 · 下一拍低扫");break;
+                case SimulationEventKind.EnemyDefeated:
+                    if(Simulation.Enemies[e.EnemyId].Kind==EnemyKind.Approach)TutorialAttackComplete=true;
+                    enemies[e.EnemyId].defeatStart=Time.unscaledTime;break;
+                case SimulationEventKind.EnemyDamaged:
+                    var hurtEnemy=enemies[e.EnemyId];hurtEnemy.hurtStart=Time.unscaledTime;
+                    hurtEnemy.SetHealth(Simulation.Enemies[e.EnemyId].Health,healthFull,healthEmpty);break;
+                case SimulationEventKind.PlayerHurt:
+                    player.hurtStart=Time.unscaledTime;SetFeedback("受到低扫伤害 · 剩余 "+Simulation.PlayerHealth+" 血");break;
+                case SimulationEventKind.EnemySwept:enemies[e.ActorId].sweepStart=Time.unscaledTime;SetFeedback("低扫！");break;
+                case SimulationEventKind.DodgeSucceeded:TutorialDodgeComplete=true;SetFeedback("躲避成功");break;
+                case SimulationEventKind.Won:audioSystem.Win();SetFeedback("找到出口");break;
+                case SimulationEventKind.Lost:audioSystem.Lose();SetFeedback("被低扫击中");break;
+            }
+        }
+        void Face(Actor a,Cell direction){if(direction.X!=0||direction.Z!=0)a.root.rotation=Quaternion.LookRotation(new Vector3(direction.X,0,direction.Z));}
+        void AnimateActors()
+        {
+            player.Tick();foreach(var a in enemies.Values)a.Tick();
+            GroundAnchor.position=new Vector3(Mathf.Max(cameraProfile.minimumGroundX,player.root.position.x),0,player.root.position.z);
+            foreach(var e in Simulation.Enemies)
+                if(e.IsAlive)
+                {
+                    var a=enemies[e.Id];
+                    if(e.Phase==EnemyPhase.Telegraph)a.visual.localRotation=Quaternion.Euler(-10,0,Mathf.Sin(Time.unscaledTime*24)*5);
+                    else a.visual.localRotation=Quaternion.identity;
+                }
+        }
+        void SetFeedback(string message){Feedback=message;feedbackUntil=Time.unscaledTime+1.5;}
+        void RenderHud()
+        {
+            snapshot.Mode=!HasStarted?"Ready":Paused?"Paused":Clock.CurrentBeat<4?"CountIn":Simulation.State.ToString();
+            snapshot.BeatIndex=HasStarted?Clock.CurrentBeat-4:0;snapshot.BeatPhase=Clock.Phase;snapshot.Bpm=musicTrack.bpm;
+            snapshot.Feedback=Time.unscaledTime<feedbackUntil?Feedback:"";
+            int defeated=0;foreach(var e in Simulation.Enemies)if(!e.IsAlive)defeated++;
+            snapshot.DefeatedCount=defeated;snapshot.EnemyCount=Simulation.Enemies.Count;
+            snapshot.ElapsedSeconds=Mathf.Max(0,(float)(Clock.AudioElapsed-musicTrack.BeatTime(4)));
+            snapshot.DebugGrid=DebugGrid;snapshot.TimingWindowMs=musicTrack.timingWindowSeconds*1000;
+            snapshot.Health=Simulation.PlayerHealth;snapshot.MaxHealth=Simulation.PlayerMaxHealth;
+            snapshot.StageTitle=stageTitle;
+            snapshot.PrimaryButtonText=isTutorial&&Simulation.State==RunState.Won?"进入关卡1  /  Enter":"";
+            snapshot.GoalOverride=isTutorial?TutorialGoal():"";
+            hud.Render(snapshot);
+        }
+        string TutorialGoal()
+        {
+            if(TutorialDirectionMask!=15)
+            {
+                int n=0;for(int i=0;i<4;i++)if((TutorialDirectionMask&(1<<i))!=0)n++;
+                return "教学：四向踩拍\n<size=19>已练习方向 "+n+"/4</size>";
+            }
+            if(!TutorialAttackComplete)return "教学：朝布偶挥槌\n<size=19>连续踩拍击败普通布偶</size>";
+            if(!TutorialDodgeComplete)return "教学：躲避低扫\n<size=19>预告后下一拍按空格</size>";
+            return "教学完成\n<size=19>找到出口，进入关卡1</size>";
+        }
+        void CreateDebugGrid()
+        {
+            gridRoot=new GameObject("DebugGrid_F1_Only").transform;
+            var mat=PrimitiveFactory.Material("DebugGridMaterial",Palette.Cool,.6f);
+            foreach(var cell in Simulation.Level.FootprintCells)
+            {
+                var p=World(cell);float r=cellSize*.48f;
+                MakeLine("Grid "+cell,gridRoot,new[]{p+new Vector3(-r,.025f,-r),p+new Vector3(-r,.025f,r),p+new Vector3(r,.025f,r),p+new Vector3(r,.025f,-r),p+new Vector3(-r,.025f,-r)},mat,.012f);
+            }
+            gridRoot.gameObject.SetActive(false);
+        }
+        void ClearWarnings(){foreach(var line in warnings)if(line!=null)Destroy(line.gameObject);warnings.Clear();}
+        void UpdateWarnings()
+        {
+            ClearWarnings();
+            var mat=warningMaterial;
+            foreach(var enemy in Simulation.Enemies)
+            {
+                if(!enemy.IsAlive||(enemy.Phase!=EnemyPhase.Telegraph&&enemy.Phase!=EnemyPhase.Sweeping))continue;
+                for(int i=1;i<=2;i++)
+                {
+                    var cell=new Cell(enemy.Cell.X+enemy.Facing.X*i,enemy.Cell.Z+enemy.Facing.Z*i);
+                    if(!Simulation.Level.IsWalkable(cell))break;
+                    Vector3 p=World(cell);float r=cellSize*.42f;
+                    warnings.Add(MakeLine("LowSweep_Telegraph",actorRoot,new[]{p+new Vector3(-r,.04f,-r),p+new Vector3(-r,.04f,r),p+new Vector3(r,.04f,r),p+new Vector3(r,.04f,-r),p+new Vector3(-r,.04f,-r)},mat,.05f));
+                }
+            }
+        }
+        static LineRenderer MakeLine(string name,Transform parent,Vector3[] points,Material mat,float width)
+        {
+            var go=new GameObject(name);go.transform.SetParent(parent);var line=go.AddComponent<LineRenderer>();
+            line.sharedMaterial=mat;line.useWorldSpace=true;line.positionCount=points.Length;line.SetPositions(points);line.startWidth=line.endWidth=width;return line;
+        }
+        class Actor
+        {
+            public Transform root,visual,hammer,sweep;public Vector3 from,to;public float start,duration,height;
+            public Transform healthRoot;public Renderer[] healthPips,renderers;public Color[] colors;
+            MaterialPropertyBlock flash=new MaterialPropertyBlock();bool wasHurt;
+            public float hurtStart=-100;
+            public float attackStart=-100,defeatStart=-100,sweepStart=-100;
+            public void ShiftTime(float gap){start+=gap;attackStart+=gap;if(defeatStart>0)defeatStart+=gap;sweepStart+=gap;hurtStart+=gap;}
+            public void SetHealth(int hp,Material full,Material empty){if(healthPips!=null)for(int i=0;i<healthPips.Length;i++)healthPips[i].sharedMaterial=i<hp?full:empty;}
+            public void ResetPose(Vector3 p){root.position=p;root.rotation=Quaternion.identity;visual.localPosition=Vector3.zero;visual.localRotation=Quaternion.identity;visual.localScale=Vector3.one;from=to=p;start=attackStart=defeatStart=sweepStart=hurtStart=-100;height=0;if(healthRoot!=null)healthRoot.gameObject.SetActive(true);}
+            public void Move(Vector3 target,float seconds,float hop){from=root.position;to=target;start=Time.unscaledTime;duration=seconds;height=hop;}
+            public void Tick()
+            {
+                float p=Mathf.Clamp01((Time.unscaledTime-start)/duration);
+                root.position=Vector3.Lerp(from,to,Mathf.SmoothStep(0,1,p));
+                float y=p<1?Mathf.Sin(p*Mathf.PI)*height:Mathf.Sin(Time.unscaledTime*3)*.012f;
+                visual.localPosition=new Vector3(0,y,0);
+                if(hammer!=null){float a=(Time.unscaledTime-attackStart)/.32f;hammer.localRotation=Quaternion.Euler(a>0&&a<1?-Mathf.Sin(a*Mathf.PI)*110:0,0,0);}
+                if(sweep!=null){float s=(Time.unscaledTime-sweepStart)/.25f;sweep.localRotation=Quaternion.Euler(0,s>0&&s<1?Mathf.Sin(s*Mathf.PI)*140:0,0);}
+                if(healthRoot!=null)healthRoot.rotation=Quaternion.identity;
+                bool hurt=Time.unscaledTime-hurtStart<.35f;
+                if(hurt||wasHurt)
+                    for(int i=0;i<renderers.Length;i++)
+                    {flash.Clear();if(hurt)flash.SetColor("_BaseColor",Color.Lerp(colors[i],Palette.Warning,Mathf.Abs(Mathf.Sin((Time.unscaledTime-hurtStart)*30))*.85f));renderers[i].SetPropertyBlock(flash);}
+                wasHurt=hurt;
+                if(defeatStart>0){float d=Mathf.Clamp01((Time.unscaledTime-defeatStart)/.3f);visual.localScale=Vector3.one*(1-d);if(healthRoot!=null)healthRoot.gameObject.SetActive(false);}
+            }
+        }
+    }
+}

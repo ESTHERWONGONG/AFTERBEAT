@@ -11,3 +11,6 @@
 *.slnx
 .vs/
 .idea/
+/.test-cache/
+/Tools/CoreChecks/bin/
+/Tools/CoreChecks/obj/
