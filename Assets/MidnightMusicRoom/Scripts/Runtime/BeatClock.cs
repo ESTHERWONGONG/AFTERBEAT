@@ -30,7 +30,7 @@ namespace MidnightMusicRoom
                 double m=Track.BeatTime(nextMid)+Track.Interval(nextMid)*.5;
                 if(Math.Min(b,m)>t) break;
                 if(b<=m){ CurrentBeat=nextBeat++; Beat?.Invoke(CurrentBeat); }
-                else { MidBeat?.Invoke(nextMid++); }
+                else { int mid=nextMid++; MidBeat?.Invoke(mid); }
             }
             Phase=CurrentBeat<0 ? 0 : Mathf.Clamp01((float)((t-Track.BeatTime(CurrentBeat))/Track.Interval(CurrentBeat)));
         }

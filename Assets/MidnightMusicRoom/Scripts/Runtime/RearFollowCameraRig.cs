@@ -70,6 +70,7 @@ namespace MidnightMusicRoom
                     if (listener.enabled && listener.gameObject.activeInHierarchy) { hasListener = true; break; }
                 if (!hasListener) output.AddComponent<AudioListener>();
             }
+            if(GetComponent<CameraNearSubjectFade>()==null)gameObject.AddComponent<CameraNearSubjectFade>();
             initialized = true;
             ResetView(new Cell(0, 1));
         }
@@ -173,11 +174,14 @@ namespace MidnightMusicRoom
             else currentYaw = turnTo;
 
             Vector3 forward = currentYaw * Vector3.forward;
+            // Keep the normal viewing angle while the collision boom contracts. A horizontal
+            // boom at fixed world height turned an ordinary rear shot into an 80-degree top view.
+            float pitch=Mathf.Clamp(Mathf.Atan2(height-lookHeight,Mathf.Max(.1f,distance+lookAhead))*Mathf.Rad2Deg,5,30);
+            float pivotHeight=height-distance*Mathf.Tan(pitch*Mathf.Deg2Rad);
             Vector3 desired = followedGround - forward * distance + Vector3.up * height;
-            // Keep the boom horizontal at camera height. Shrinking a chest-to-camera diagonal
-            // also dropped the camera into the girl's back at a wall and cut her feet offscreen.
-            // The real ground pivot (not the delayed one) keeps the cast origin out of walls.
-            Vector3 origin = ground + Vector3.up*height;
+            // Both collision and contraction use a ground-anchored torso pivot. The camera moves
+            // diagonally forward/down toward it; the target never becomes a point below the camera.
+            Vector3 origin = ground + Vector3.up*pivotHeight;
             Vector3 arm = desired - origin;
             float maximum = arm.magnitude;
             Vector3 armDirection = maximum > .001f ? arm / maximum : -forward;
@@ -207,15 +211,11 @@ namespace MidnightMusicRoom
             CurrentDistance=Vector3.ProjectOnPlane(position-ground,Vector3.up).magnitude;
             CollisionCompressed=armFraction<.995f||hardFraction<.995f;
 
-            // Preserve lens and aim height. In a tight space, reduce the forward bias and center
-            // the girl instead of pointing past her feet while the camera is close overhead.
+            // Collision changes distance, never pitch/FOV. Extreme close-ups fade only the girl's
+            // visual to avoid filling the screen with the inside of her hair or torso.
             OutputCamera.fieldOfView=fieldOfView;
-            float openSpace=Mathf.SmoothStep(0,1,armFraction);
-            Vector3 framedGround=Vector3.Lerp(ground,followedGround,openSpace);
-            Vector3 aim = framedGround + forward*(lookAhead*Mathf.Lerp(.15f,1,openSpace)) + Vector3.up * lookHeight;
-            Vector3 view = aim - position;
-            OutputCamera.transform.SetPositionAndRotation(position,
-                view.sqrMagnitude > .001f ? Quaternion.LookRotation(view, Vector3.up) : currentYaw);
+            Quaternion viewRotation=currentYaw*Quaternion.Euler(pitch,0,0);
+            OutputCamera.transform.SetPositionAndRotation(position,viewRotation);
         }
 
         float FindAllowedDistance(Vector3 origin, Vector3 direction, float maximum,float radius)
