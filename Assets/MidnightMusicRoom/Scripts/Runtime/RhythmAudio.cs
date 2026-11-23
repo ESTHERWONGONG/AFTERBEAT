@@ -5,6 +5,7 @@ namespace MidnightMusicRoom
     {
         public AudioSource Music { get; private set; }
         AudioSource effects;
+        AudioSource wallKnock;
         AudioClip hit,jump,success,fail;
         AudioClip placeholder;
         float placeholderBpm;
@@ -47,6 +48,17 @@ namespace MidnightMusicRoom
         }
         void OnDestroy(){foreach(var c in new[]{hit,jump,success,fail,placeholder})if(c!=null)Destroy(c);}
         public void Hit(){ effects.PlayOneShot(hit,SfxGain); }
+        public void KnockAt(Vector3 position)
+        {
+            if(wallKnock==null)
+            {
+                var source=new GameObject("WallKnock_SpatialPlaceholder");source.transform.SetParent(transform,false);
+                wallKnock=source.AddComponent<AudioSource>();wallKnock.playOnAwake=false;
+                wallKnock.spatialBlend=1;wallKnock.rolloffMode=AudioRolloffMode.Linear;
+                wallKnock.minDistance=2;wallKnock.maxDistance=18;
+            }
+            wallKnock.transform.position=position;wallKnock.PlayOneShot(hit,SfxGain*.8f);
+        }
         public void Jump(){ effects.PlayOneShot(jump,SfxGain*.5f); }
         public void Win(){ effects.PlayOneShot(success,SfxGain); }
         public void Lose(){ effects.PlayOneShot(fail,SfxGain); }

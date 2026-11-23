@@ -12,5 +12,10 @@ namespace MidnightMusicRoom
         [Range(0,2)] public float positionDamping=.35f;
         [Tooltip("Reserved named camera stage for future room profiles; never rotates the gameplay input basis.")]
         public string stageId="ClassroomFixed";
+        [Header("First person comparison")]
+        [Range(.7f,1.5f)] public float firstPersonEyeHeight=1f;
+        [Range(55,80)] public float firstPersonFieldOfView=68;
+        [Range(0,15)] public float firstPersonDownwardPitch=6;
+        [Range(.1f,.65f)] public float firstPersonJumpEyeRise=.38f;
     }
 }

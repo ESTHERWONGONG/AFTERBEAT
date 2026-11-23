@@ -150,6 +150,27 @@ namespace MidnightMusicRoom.Core
         private readonly List<EnemyState> enemies = new List<EnemyState>();
         private readonly ReadOnlyCollection<EnemyState> readonlyEnemies;
         private int lastResolvedBeat;
+        private int lastEnemyFreezeBeat;
+        private bool[] gateEntered;
+        private bool[] enemyReleased;
+        private int[] observationRemaining;
+        public GuidedRouteRules GuidedRoute { get; private set; }
+        public int RouteIndex { get { return GuidedRoute == null ? -1 : GuidedRoute.IndexOf(PlayerCell); } }
+        public Cell RouteFacing { get { return GuidedRoute == null ? Facing : GuidedRoute.FacingAt(RouteIndex); } }
+        public int TurnSafeThroughBeat { get; private set; }
+        public int TurnCount { get; private set; }
+        public bool IsTurnSafe { get { return GuidedRoute != null && CurrentBeat >= 0 && CurrentBeat <= TurnSafeThroughBeat; } }
+        public int ObservationBeatsRemaining
+        {
+            get
+            {
+                int remaining = 0;
+                if (observationRemaining != null)
+                    for (int i = 0; i < observationRemaining.Length; i++)
+                        if (enemies[i].IsAlive && gateEntered[i] && !enemyReleased[i]) remaining = Math.Max(remaining, observationRemaining[i]);
+                return remaining;
+            }
+        }
         public LevelDefinition Level { get; private set; }
         public CombatRules Rules { get; private set; }
         public int PlayerMaxHealth { get { return Rules.PlayerMaxHealth; } }
@@ -164,16 +185,31 @@ namespace MidnightMusicRoom.Core
         public int CurrentBeat { get; private set; }
         public event Action<SimulationEvent> EventRaised;
 
-        public GameSimulation(LevelDefinition level = null, CombatRules combatRules = null)
+        public GameSimulation(LevelDefinition level = null, CombatRules combatRules = null, GuidedRouteRules guidedRoute = null)
         {
             Level = level ?? LevelDefinition.CreatePrototype();
             Rules = combatRules ?? new CombatRules();
+            GuidedRoute = guidedRoute;
+            if (guidedRoute != null)
+            {
+                if (guidedRoute.Route[0] != Level.Start || guidedRoute.Route[guidedRoute.Route.Count - 1] != Level.Exit)
+                    throw new ArgumentException("The guided route must connect the level start and exit.", nameof(guidedRoute));
+                foreach (Cell point in guidedRoute.Route)
+                    if (!Level.IsWalkable(point)) throw new ArgumentException("Every guided route point must be walkable.", nameof(guidedRoute));
+                foreach (EnemySpawn spawn in Level.EnemySpawns)
+                    if (guidedRoute.IndexOf(spawn.Cell) < 0) throw new ArgumentException("Guided enemies must spawn on the route.", nameof(guidedRoute));
+            }
             readonlyEnemies = enemies.AsReadOnly();
             Reset();
         }
         public void Reset()
         {
-            State = RunState.Running; PlayerCell = Level.Start; Facing = new Cell(1,0);
+            State = RunState.Running; PlayerCell = Level.Start;
+            Facing = GuidedRoute == null ? new Cell(1,0) : GuidedRoute.FacingAt(0);
+            TurnSafeThroughBeat = -1; TurnCount = 0; lastEnemyFreezeBeat = -1;
+            gateEntered = new bool[Level.EnemySpawns.Count];
+            enemyReleased = new bool[Level.EnemySpawns.Count];
+            observationRemaining = new int[Level.EnemySpawns.Count];
             PlayerHealth = PlayerMaxHealth;
             IsDodging = false; CurrentBeat = -1; LastActionBeat = -1; lastResolvedBeat = -1;
             enemies.Clear();
@@ -192,9 +228,14 @@ namespace MidnightMusicRoom.Core
             if (State != RunState.Running || beat <= CurrentBeat) return;
             CurrentBeat = beat; IsDodging = false;
             Raise(SimulationEventKind.BeatStarted, PlayerCell, PlayerCell);
-            foreach (EnemyState enemy in enemies) AdvanceEnemy(enemy, beat);
+            if (IsTurnSafe) FreezeEnemyTimings();
+            else
+            {
+                UpdateGuidedGates();
+                foreach (EnemyState enemy in enemies) AdvanceEnemy(enemy, beat);
+            }
             TryPlayerAction(command, beat);
-            if (State != RunState.Running) return;
+            if (State != RunState.Running || IsTurnSafe) return;
             if (beat % 2 == 0)
                 foreach (EnemyState enemy in enemies)
                     if (enemy.IsAlive && enemy.Kind == EnemyKind.Approach && enemy.IsActive) MoveApproach(enemy);
@@ -202,7 +243,7 @@ namespace MidnightMusicRoom.Core
         public bool TryPlayerAction(PlayerCommand command, int beat)
         {
             if (State != RunState.Running || beat != CurrentBeat || beat < 0 || command == PlayerCommand.None ||
-                LastActionBeat == beat || lastResolvedBeat == beat) return false;
+                LastActionBeat == beat || lastResolvedBeat == beat || IsTurnSafe) return false;
             Cell direction = DirectionFor(command);
             if (command != PlayerCommand.Jump && direction == new Cell(0,0)) return false;
             LastActionBeat = beat;
@@ -214,9 +255,19 @@ namespace MidnightMusicRoom.Core
             }
             Facing = direction;
             Cell target = PlayerCell + direction;
+            if (GuidedRoute != null && (GuidedRoute.IndexOf(target) < 0 || Math.Abs(GuidedRoute.IndexOf(target) - RouteIndex) != 1))
+            {
+                Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target);
+                return true;
+            }
             EnemyState enemyAtTarget = GetEnemyAt(target);
             if (enemyAtTarget != null)
             {
+                if (!IsEnemyReleased(enemyAtTarget.Id))
+                {
+                    Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target, -1, enemyAtTarget.Id);
+                    return true;
+                }
                 Raise(SimulationEventKind.PlayerAttacked, PlayerCell, target, -1, enemyAtTarget.Id);
                 enemyAtTarget.Health = Math.Max(0, enemyAtTarget.Health - PlayerAttackDamage);
                 if (enemyAtTarget.Health == 0)
@@ -234,7 +285,9 @@ namespace MidnightMusicRoom.Core
                 Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target);
                 return true;
             }
+            Cell oldRouteFacing = RouteFacing;
             Cell from = PlayerCell; PlayerCell = target;
+            if (GuidedRoute != null && oldRouteFacing != RouteFacing) StartTurnSafety();
             Raise(SimulationEventKind.PlayerMoved, from, target);
             if (PlayerCell == Level.Exit)
             {
@@ -247,6 +300,7 @@ namespace MidnightMusicRoom.Core
         {
             if (State != RunState.Running || beat != CurrentBeat || beat < 0 || lastResolvedBeat == beat) return;
             lastResolvedBeat = beat;
+            if (IsTurnSafe) return;
             foreach (EnemyState enemy in enemies)
             {
                 if (!enemy.IsAlive || enemy.Phase != EnemyPhase.Sweeping) continue;
@@ -279,15 +333,15 @@ namespace MidnightMusicRoom.Core
         }
         private void AdvanceEnemy(EnemyState enemy, int beat)
         {
-            if (!enemy.IsAlive) return;
+            if (!enemy.IsAlive || !IsEnemyReleased(enemy.Id)) return;
             if (enemy.Phase == EnemyPhase.Dormant)
             {
-                if (PathDistance(enemy.Cell, PlayerCell, 5) < 0) return;
+                if (GuidedRoute == null && PathDistance(enemy.Cell, PlayerCell, 5) < 0) return;
                 enemy.Phase = enemy.Kind == EnemyKind.Approach ? EnemyPhase.Approaching : EnemyPhase.Ready;
                 enemy.PhaseStartedBeat = beat;
             }
             if (enemy.Kind == EnemyKind.Approach) return;
-            if (enemy.Phase == EnemyPhase.Telegraph && beat > enemy.PhaseStartedBeat)
+            if (enemy.Phase == EnemyPhase.Telegraph && beat - enemy.PhaseStartedBeat >= (GuidedRoute == null ? 1 : GuidedRoute.SweepTelegraphBeats))
             { enemy.Phase = EnemyPhase.Sweeping; enemy.PhaseStartedBeat = beat; return; }
             if (enemy.Phase == EnemyPhase.Sweeping && beat > enemy.PhaseStartedBeat)
             {
@@ -321,7 +375,8 @@ namespace MidnightMusicRoom.Core
         {
             if (enemy.Cell.ManhattanDistance(PlayerCell) <= 1) return;
             Cell next;
-            if (!TryNextPathStep(enemy, out next) || next == PlayerCell || GetEnemyAt(next) != null) return;
+            bool hasNext = GuidedRoute == null ? TryNextPathStep(enemy, out next) : TryNextGuidedStep(enemy, out next);
+            if (!hasNext || next == PlayerCell || GetEnemyAt(next) != null) return;
             Cell from = enemy.Cell; enemy.Cell = next; enemy.Facing = next - from;
             Raise(SimulationEventKind.EnemyMoved, from, next, enemy.Id, enemy.Id);
         }
@@ -368,6 +423,77 @@ namespace MidnightMusicRoom.Core
                 }
             }
             return -1;
+        }
+        public PlayerCommand GetRouteCommand(int step)
+        {
+            if (GuidedRoute == null || (step != -1 && step != 1)) return PlayerCommand.None;
+            int target = RouteIndex + step;
+            if (target < 0 || target >= GuidedRoute.Route.Count) return PlayerCommand.None;
+            Cell direction = GuidedRoute.Route[target] - PlayerCell;
+            if (direction.X > 0) return PlayerCommand.East;
+            if (direction.X < 0) return PlayerCommand.West;
+            return direction.Z > 0 ? PlayerCommand.North : PlayerCommand.South;
+        }
+        public bool IsEnemyReleased(int enemyId)
+        {
+            if (enemyId < 0 || enemyId >= enemies.Count) throw new ArgumentOutOfRangeException(nameof(enemyId));
+            return GuidedRoute == null || enemyReleased[enemyId];
+        }
+        public int EnemyObservationBeatsRemaining(int enemyId)
+        {
+            if (enemyId < 0 || enemyId >= enemies.Count) throw new ArgumentOutOfRangeException(nameof(enemyId));
+            return GuidedRoute == null || !gateEntered[enemyId] ? 0 : observationRemaining[enemyId];
+        }
+        private void UpdateGuidedGates()
+        {
+            if (GuidedRoute == null) return;
+            foreach (EnemyState enemy in enemies)
+            {
+                int id = enemy.Id;
+                if (!enemy.IsAlive || enemyReleased[id]) continue;
+                if (!gateEntered[id])
+                {
+                    int activation = enemy.Kind == EnemyKind.Approach ? GuidedRoute.ApproachActivationIndex : GuidedRoute.SweeperActivationIndex;
+                    if (RouteIndex < activation) continue;
+                    gateEntered[id] = true;
+                    observationRemaining[id] = GuidedRoute.ObservationBeats;
+                }
+                else if (observationRemaining[id] > 0) observationRemaining[id]--;
+                if (observationRemaining[id] == 0) enemyReleased[id] = true;
+            }
+        }
+        private void StartTurnSafety()
+        {
+            TurnCount++;
+            TurnSafeThroughBeat = CurrentBeat + GuidedRoute.SafeTurnBeats;
+            // A turn can be triggered by late input after AdvanceEnemy. Re-arm any active sweep
+            // before its midpoint so the new heading always gets a complete, visible warning.
+            foreach (EnemyState enemy in enemies)
+                if (enemy.IsAlive && enemy.Kind == EnemyKind.Sweeper &&
+                    (enemy.Phase == EnemyPhase.Telegraph || enemy.Phase == EnemyPhase.Sweeping))
+                {
+                    enemy.Phase = EnemyPhase.Telegraph;
+                    enemy.PhaseStartedBeat = CurrentBeat;
+                    Raise(SimulationEventKind.EnemyTelegraphed, enemy.Cell, enemy.Cell + enemy.Facing + enemy.Facing, enemy.Id, enemy.Id);
+                }
+            FreezeEnemyTimings();
+        }
+        private void FreezeEnemyTimings()
+        {
+            if (lastEnemyFreezeBeat == CurrentBeat) return;
+            lastEnemyFreezeBeat = CurrentBeat;
+            foreach (EnemyState enemy in enemies)
+                if (enemy.IsActive) enemy.PhaseStartedBeat++;
+        }
+        private bool TryNextGuidedStep(EnemyState enemy, out Cell next)
+        {
+            int enemyIndex = GuidedRoute.IndexOf(enemy.Cell);
+            int nextIndex = enemyIndex + Math.Sign(RouteIndex - enemyIndex);
+            if (nextIndex < GuidedRoute.ApproachMinIndex || nextIndex > GuidedRoute.ApproachMaxIndex ||
+                nextIndex < 0 || nextIndex >= GuidedRoute.Route.Count)
+            { next = enemy.Cell; return false; }
+            next = GuidedRoute.Route[nextIndex];
+            return next != enemy.Cell;
         }
         public static Cell DirectionFor(PlayerCommand command)
         {

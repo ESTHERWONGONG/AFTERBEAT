@@ -20,6 +20,7 @@ namespace MidnightMusicRoom
         public string StageTitle="";
         public string GoalOverride="";
         public string PrimaryButtonText="";
+        public bool FirstPerson;
         public float ElapsedSeconds;
         public bool DebugGrid;
         public float TimingWindowMs = 120f;
@@ -34,9 +35,10 @@ namespace MidnightMusicRoom
 
         private TMP_FontAsset font;
         private TextMeshProUGUI tempoText, goalText, feedbackText, debugText, healthText, subtitleText;
-        private TextMeshProUGUI stateTitle, stateBody, buttonLabel, beatCaption;
+        private TextMeshProUGUI stateTitle, stateBody, buttonLabel, beatCaption, instructions;
         private GameObject modal;
         private RectTransform modalCard;
+        private GameObject firstPersonLeftBackdrop,firstPersonRightBackdrop;
         private UnityEngine.UI.Button primaryButton, pauseButton;
         private readonly UnityEngine.UI.Image[] dots = new UnityEngine.UI.Image[4];
         private readonly UnityEngine.UI.Image[] healthSegments = new UnityEngine.UI.Image[10];
@@ -92,6 +94,10 @@ namespace MidnightMusicRoom
             tempoText.text = $"{snapshot.Bpm:0} BPM  ·  4/4";
             goalText.text = string.IsNullOrEmpty(snapshot.GoalOverride)?$"找到出口\n<size=19>布偶 {snapshot.DefeatedCount}/{snapshot.EnemyCount}</size>":snapshot.GoalOverride;
             subtitleText.text=string.IsNullOrEmpty(snapshot.StageTitle)?"MIDNIGHT MUSIC ROOM   /   RHYTHM PROTOTYPE":snapshot.StageTitle;
+            firstPersonLeftBackdrop.SetActive(snapshot.FirstPerson);
+            firstPersonRightBackdrop.SetActive(snapshot.FirstPerson);
+            instructions.text=snapshot.FirstPerson?"W / ↑ 前进  ·  S / ↓ 后退  ·  相邻布偶：前进即挥槌  ·  空格大跳":
+                "WASD / 方向键踩拍跳步  ·  朝布偶方向挥槌  ·  空格大跳";
             RenderHealth(snapshot.Health, snapshot.MaxHealth);
             feedbackText.text = snapshot.Feedback ?? "";
             feedbackText.gameObject.SetActive(isRunning && !string.IsNullOrEmpty(snapshot.Feedback));
@@ -108,7 +114,7 @@ namespace MidnightMusicRoom
                 dots[i].color = active ? HudTheme.Amber : HudTheme.DimDot;
                 dots[i].rectTransform.localScale = Vector3.one * (active && !isPaused ? 1f + pulse * .24f : 1f);
             }
-            beatCaption.text = isCountIn ? "听四拍，准备起跳" : isPaused ? "已暂停" : "听拍点，再行动";
+            beatCaption.text = isCountIn ? "听四拍，准备出发" : isPaused ? "已暂停" : "听拍点，再行动";
 
             if (!showModal)
             {
@@ -154,6 +160,7 @@ namespace MidnightMusicRoom
             {
                 stateTitle.text = "午夜音乐室";
                 stateBody.text = "跟着节拍，穿过音乐教室，找到出口。\n<size=22>WASD / 方向键：每拍一步\n朝相邻布偶移动：原地挥槌\n空格：原地大跳，躲避低扫</size>";
+                if(snapshot.FirstPerson)stateBody.text="先听见，再看见。跟着拍点，找到出口。\n<size=22>W / ↑ 前进；S / ↓ 后退；每拍一步\n前方相邻有布偶：按 W 原地挥槌\n空格大跳；转角自动对齐并安排安全拍</size>";
                 buttonLabel.text = "开始  /  Enter";
             }
             stateTitle.color = mode == "Lost" ? HudTheme.Warning : HudTheme.Ivory;
@@ -165,6 +172,9 @@ namespace MidnightMusicRoom
         {
             circleSprite = CreateCircle();
             var root = (RectTransform)transform;
+
+            firstPersonLeftBackdrop=Image("FirstPersonHeaderReadability",root,new Vector2(0,1),new Vector2(20,-20),new Vector2(600,205),new Color(.025f,.045f,.055f,.58f)).gameObject;
+            firstPersonRightBackdrop=Image("FirstPersonGoalReadability",root,new Vector2(1,1),new Vector2(-20,-20),new Vector2(395,210),new Color(.025f,.045f,.055f,.58f)).gameObject;
 
             var title = Text("Title", root, new Vector2(0, 1), new Vector2(40, -42), new Vector2(720, 58),
                 "午夜音乐室", 38, TextAlignmentOptions.MidlineLeft);
@@ -189,7 +199,7 @@ namespace MidnightMusicRoom
             feedbackText = Text("ActionFeedback", root, new Vector2(.5f, 0), new Vector2(0, 237),
                 new Vector2(1100, 42), "", 28, TextAlignmentOptions.Center);
             feedbackText.fontStyle = FontStyles.Bold;
-            var instructions = Text("MoveInstructions", root, new Vector2(.5f, 0), new Vector2(0, 186),
+            instructions = Text("MoveInstructions", root, new Vector2(.5f, 0), new Vector2(0, 186),
                 new Vector2(1430, 35), "WASD / 方向键踩拍跳步  ·  朝布偶方向挥槌  ·  空格大跳", 22,
                 TextAlignmentOptions.Center);
             instructions.enableAutoSizing = true;
