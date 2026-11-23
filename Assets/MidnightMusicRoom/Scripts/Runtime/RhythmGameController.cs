@@ -13,6 +13,7 @@ namespace MidnightMusicRoom
         public CameraProfile cameraProfile;
         public LevelLayout levelLayout;
         public TMP_FontAsset font;
+        public bool useClockyardEnvironment;
         [Header("First person guided comparison")]
         public bool firstPersonMode;
         public bool rearFollowMode;
@@ -68,7 +69,7 @@ namespace MidnightMusicRoom
             Simulation=new GameSimulation(levelLayout!=null?levelLayout.CreateDefinition():null,
                 guidedRoute:rearFollowMode?GuidedRouteRules.CreateBC1Free():firstPersonMode?GuidedRouteRules.CreateBC1():null);
             Simulation.EventRaised+=OnSimulationEvent;
-            var env=UsesStagedCamera?SceneEnvironment.BuildFirstPerson(Simulation.Level,cellSize):
+            var env=useClockyardEnvironment?ClockyardEnvironment.BuildLevel(Simulation.Level,cellSize):UsesStagedCamera?SceneEnvironment.BuildFirstPerson(Simulation.Level,cellSize):
                 levelLayout!=null&&!levelLayout.usePrototypeDecor?SceneEnvironment.BuildGeneric(Simulation.Level,cellSize):SceneEnvironment.Build(cellSize);
             floorPulse=env.GetComponent<FloorPulse>();
             if(rearFollowMode){var guidance=env.transform.Find("Route_InlaidFootfalls");if(guidance!=null)guidance.gameObject.SetActive(false);}
@@ -111,6 +112,7 @@ namespace MidnightMusicRoom
             audioSystem=gameObject.AddComponent<RhythmAudio>();audioSystem.Initialize();
             audioSystem.PrepareTrack(musicTrack);
             Clock=new BeatClock();Clock.Beat+=OnBeat;Clock.MidBeat+=OnMidBeat;
+            if(useClockyardEnvironment)env.GetComponent<ClockyardBeatRig>().Bind(Clock,ActiveCamera);
             hud=GameHud.Create(font);
             hud.StartRequested=StartRun;hud.RestartRequested=ContinueOrRestart;hud.PauseRequested=TogglePause;
             CreateActors();CreateDebugGrid();RenderHud();

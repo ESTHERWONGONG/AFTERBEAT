@@ -16,6 +16,8 @@ namespace MidnightMusicRoom
         Texture2D checkerB;
         float cellSize = 1.2f;
         int parity;
+        bool stoneSurface;
+        Color stoneColor;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
@@ -24,6 +26,14 @@ namespace MidnightMusicRoom
         public float Strength { get { return envelope; } }
         public float CellSize { get { return cellSize; } }
         public int Parity { get { return parity; } }
+        public bool StoneSurface => stoneSurface;
+
+        public void ConfigureStone(Renderer[] renderers, Color color, float logicalCellSize)
+        {
+            ReleaseTextures();
+            floorRenderers = renderers; cellSize = logicalCellSize; stoneSurface = true;
+            stoneColor = color; parity = 0; envelope = 0; properties = new MaterialPropertyBlock(); Apply();
+        }
 
         public void Configure(params Renderer[] renderers)
         {
@@ -35,6 +45,7 @@ namespace MidnightMusicRoom
             if (float.IsNaN(logicalCellSize) || float.IsInfinity(logicalCellSize) || logicalCellSize <= 0f)
                 throw new System.ArgumentOutOfRangeException(nameof(logicalCellSize));
             ReleaseTextures();
+            stoneSurface = false;
             floorRenderers = renderers;
             cellSize = logicalCellSize;
             parity = 0;
@@ -75,12 +86,20 @@ namespace MidnightMusicRoom
         {
             if (envelope <= 0f) return;
             envelope = Mathf.Max(0f, envelope - Time.unscaledDeltaTime / Mathf.Max(.05f, decaySeconds));
+            if (stoneSurface) Apply();
         }
 
         void Apply()
         {
             if (floorRenderers == null) return;
             if (properties == null) properties = new MaterialPropertyBlock();
+            if (stoneSurface)
+            {
+                properties.SetColor(BaseColor, stoneColor);
+                properties.SetColor(EmissionColor, Palette.Accent * (envelope * .014f));
+                foreach (var surface in floorRenderers) if (surface != null) surface.SetPropertyBlock(properties);
+                return;
+            }
             properties.SetColor(BaseColor, Palette.Floor);
             properties.SetColor(EmissionColor, Palette.Accent * 0f);
             properties.SetTexture(BaseMap, parity == 0 ? checkerA : checkerB);

@@ -16,6 +16,7 @@ namespace MidnightMusicRoom
         public MusicTrack musicTrack;
         public CameraProfile cameraProfile;
         public bool autoStartOnLoad = true;
+        public bool useClockyardEnvironment;
         public bool ReadHardwareInput = true;
         public string stageTitle = "午夜音乐室 · 自由节奏战斗";
         [Min(.1f)] public float moveSpeed = 2.8f;
@@ -137,6 +138,7 @@ namespace MidnightMusicRoom
             accentSource = gameObject.AddComponent<AudioSource>(); accentSource.playOnAwake = false;
             finisherSound = MakeAccent();
             Clock = new BeatClock(); Clock.Beat += OnBeat;
+            if (useClockyardEnvironment) UnityEngine.Object.FindAnyObjectByType<ClockyardBeatRig>().Bind(Clock,ActiveCamera);
             hud = FreeCombatHud.Create(font);
             hud.StartRequested = StartRun; hud.RestartRequested = RestartRun; hud.PauseRequested = TogglePause;
             if (autoStartOnLoad) StartRun();
@@ -438,6 +440,15 @@ namespace MidnightMusicRoom
 
         void BuildEnvironment()
         {
+            if (useClockyardEnvironment)
+            {
+                hpFull = Mat("FreeEnemyHP", Palette.Accent, .35f); hpEmpty = Mat("FreeEnemyHPEmpty", Palette.Shadow);
+                warningMaterial = Mat("FreeWarning", Palette.Warning, 1); ringMaterial = Mat("FreeImpact", Palette.Text, 1.3f);
+                var yard = ClockyardEnvironment.BuildFree(out exitPanel);
+                floorPulse = yard.GetComponent<FloorPulse>();
+                hitRing = MakeRing("FreeImpactRing", yard.transform, ringMaterial, .45f, .04f); hitRing.enabled = false;
+                return;
+            }
             var room = new GameObject("FreeCombatRoom_Independent").transform;
             Material floorMat = Mat("FreeFloor", Palette.Floor, .001f), wall = Mat("FreeWall", Palette.Wall), wood = Mat("FreeWood", Palette.Wood), trim = Mat("FreeTrim", Palette.Trim);
             Material gold = Mat("FreeWarmLight", Palette.Accent, 2), blue = Mat("FreeCoolWindow", Palette.Cool, 1);

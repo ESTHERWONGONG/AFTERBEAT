@@ -152,8 +152,9 @@ MonoBehaviour:
   musicTrack: {fileID: 11400000, guid: 8c888e926a2204a4bbcb1c7cc5fc3ec4, type: 2}
   cameraProfile: {fileID: 11400000, guid: 7265e61ad55814685a9fb7e4409a87ff, type: 2}
   autoStartOnLoad: 1
+  useClockyardEnvironment: 1
   ReadHardwareInput: 1
-  stageTitle: "\u5348\u591C\u97F3\u4E50\u5BA4 \xB7 \u81EA\u7531\u8282\u594F\u6218\u6597"
+  stageTitle: "\u6559\u5802\u949F\u9662 \xB7 \u81EA\u7531\u8282\u594F\u6218\u6597"
   moveSpeed: 2.8
   attackRange: 1.7
   attackConeDegrees: 150

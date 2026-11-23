@@ -152,12 +152,13 @@ MonoBehaviour:
   cameraProfile: {fileID: 11400000, guid: 7265e61ad55814685a9fb7e4409a87ff, type: 2}
   levelLayout: {fileID: 11400000, guid: f3e23c38aec7642f9ba912dcc241c26b, type: 2}
   font: {fileID: 11400000, guid: 58f08e8cb4ed249608b1d34821d2736c, type: 2}
+  useClockyardEnvironment: 1
   firstPersonMode: 0
   rearFollowMode: 1
   isTutorial: 0
   autoStartOnLoad: 1
   nextScene: 
-  stageTitle: "\u5173\u53611\uFF1A\u7434\u67DC\u6392\u7EC3\u95F4 \xB7 \u80CC\u540E\u8DDF\u968F"
+  stageTitle: "\u6559\u5802\u949F\u9662 \xB7 \u5148\u542C\u89C1\uFF0C\u518D\u770B\u89C1"
   cellSize: 1.2
 --- !u!4 &934450001
 Transform:
