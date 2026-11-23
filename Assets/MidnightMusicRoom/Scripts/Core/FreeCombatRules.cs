@@ -16,8 +16,8 @@ namespace MidnightMusicRoom.Core
     }
 
     /// <summary>
-    /// Free movement does not spend beats. One attack can be accepted per musical beat; timing
-    /// rewards successful hits without preventing an off-beat basic attack.
+    /// Health and hit scoring for free combat. The action sequencer owns musical contact timing;
+    /// the beat-indexed Attack API remains available to the earlier prototype.
     /// </summary>
     public sealed class FreeCombatRules
     {
@@ -78,6 +78,22 @@ namespace MidnightMusicRoom.Core
             else ClearChain();
 
             return new AttackOutcome(true, hit, onBeat, perfect, finisher, damage, ComboStep);
+        }
+
+        /// <summary>Records a sequenced action at its musical contact, independent of input gating.</summary>
+        public AttackOutcome ResolveSequencedAttack(int sequenceStep,bool heavy,bool onBeat,bool perfect,bool hit,bool finisher)
+        {
+            if(Won||Dead||sequenceStep<1||sequenceStep>3)
+                return new AttackOutcome(false,false,false,false,false,0,ComboStep);
+            ComboStep=sequenceStep;
+            int damage=0;
+            if(hit)
+            {
+                TotalHits++;damage=(heavy?3:1)+(onBeat?1:0)+(finisher?1:0);
+                if(onBeat){OnBeatHits++;chain++;BestChain=Math.Max(BestChain,chain);}else chain=0;
+            }
+            else chain=0;
+            return new AttackOutcome(true,hit,onBeat,perfect,hit&&finisher,damage,ComboStep);
         }
 
         public void Hurt(int damage)

@@ -117,10 +117,35 @@ internal static class FreeCombatTests
         Check(rejected, "A perfect window larger than the accepted timing window was allowed.");
     }
 
+    private static void SequencedContactScoring()
+    {
+        var game = new FreeCombatRules();
+        var first = game.ResolveSequencedAttack(1, false, true, true, true, false);
+        var second = game.ResolveSequencedAttack(2, false, false, false, true, false);
+        var heavy = game.ResolveSequencedAttack(3, true, true, true, true, true);
+        Check(first.Damage == 2 && second.Damage == 1 && heavy.Damage == 5,
+            "Timed light / ordinary light / timed heavy finisher damage differs.");
+        Check(second.ComboStep == 2 && heavy.ComboStep == 3 && heavy.Finisher,
+            "Off-beat input erased an action phrase owned by the sequencer.");
+        Check(game.TotalHits == 3 && game.OnBeatHits == 2 && game.BestChain == 1,
+            "Action phrase and rhythm accuracy statistics were conflated.");
+        var miss = game.ResolveSequencedAttack(3, true, true, true, false, true);
+        Check(miss.Accepted && !miss.Hit && !miss.Finisher && miss.Damage == 0 && game.TotalHits == 3,
+            "A missed heavy finisher awarded damage or hit statistics.");
+        Check(!game.ResolveSequencedAttack(4, true, true, true, true, true).Accepted,
+            "An invalid action step was scored.");
+        game.Hurt(10);
+        Check(!game.ResolveSequencedAttack(1, false, true, true, true, false).Accepted && game.TotalHits == 3,
+            "A contact after death changed scoring.");
+        game.Reset(); game.MarkWon();
+        Check(!game.ResolveSequencedAttack(1, false, true, true, true, false).Accepted && game.TotalHits == 0,
+            "A contact after victory changed scoring.");
+    }
+
     public static void Run()
     {
         TimingAndOrdinaryAttacks(); RepeatingThreeHitPhrases(); MissesAndTimingBreaks();
-        RepeatedAndOldInputs(); HurtDeathAndVictory(); ResetAndInvalidClockInputs();
-        Console.WriteLine("PASS: 6 free-rhythm combat test groups; " + assertions + " assertions.");
+        RepeatedAndOldInputs(); HurtDeathAndVictory(); ResetAndInvalidClockInputs(); SequencedContactScoring();
+        Console.WriteLine("PASS: 7 free-rhythm combat test groups; " + assertions + " assertions.");
     }
 }

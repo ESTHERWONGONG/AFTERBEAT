@@ -1,0 +1,3 @@
+Source: https://hyper3d.ai/workspace/rodin/5ca2b2d5-f08e-42f8-ac28-7ce995be3848
+Downloaded 2026-11-23 by user request. Selected Idle, Walking, Jogging, Two Cycle Sprint. FBX Mixamo export, in-place preview enabled.
+Original ZIP preserved in Downloads. Original model/prefab unchanged.

@@ -44,7 +44,8 @@ namespace MidnightMusicRoom
         Quaternion currentYaw = Quaternion.identity, turnFrom, turnTo;
         float localClock, turnStarted, turnDuration = .45f;
         float armFraction=1,armVelocity,heldFraction=1,collisionHoldUntil=-1;
-        bool initialized;
+        bool initialized, orbitMode;
+        float orbitPitchDegrees=18f;
 
         public void Initialize(Transform groundTarget, float cellSize = 1.2f)
         {
@@ -100,11 +101,21 @@ namespace MidnightMusicRoom
             IsTurning = true;
         }
 
+        /// <summary>Continuous free-action camera input; staged grid cameras keep their own headings.</summary>
+        public void SetOrbitAngles(float yawDegrees,float pitchDegrees)
+        {
+            if(float.IsNaN(yawDegrees)||float.IsInfinity(yawDegrees)||float.IsNaN(pitchDegrees)||float.IsInfinity(pitchDegrees))return;
+            orbitMode=true;orbitPitchDegrees=Mathf.Clamp(pitchDegrees,10,30);
+            currentYaw=turnFrom=turnTo=Quaternion.Euler(0,yawDegrees,0);
+            IsTurning=false;
+        }
+
         public void SetPaused(bool paused) { Paused = paused; }
 
         public void ResetView(Cell facing)
         {
             Paused = false;
+            orbitMode=false;
             localClock = 0;
             followVelocity = Vector3.zero;
             filteredGroundVelocity=Vector3.zero;
@@ -176,9 +187,11 @@ namespace MidnightMusicRoom
             Vector3 forward = currentYaw * Vector3.forward;
             // Keep the normal viewing angle while the collision boom contracts. A horizontal
             // boom at fixed world height turned an ordinary rear shot into an 80-degree top view.
-            float pitch=Mathf.Clamp(Mathf.Atan2(height-lookHeight,Mathf.Max(.1f,distance+lookAhead))*Mathf.Rad2Deg,5,30);
-            float pivotHeight=height-distance*Mathf.Tan(pitch*Mathf.Deg2Rad);
-            Vector3 desired = followedGround - forward * distance + Vector3.up * height;
+            float basePitch=Mathf.Clamp(Mathf.Atan2(height-lookHeight,Mathf.Max(.1f,distance+lookAhead))*Mathf.Rad2Deg,5,30);
+            float pivotHeight=height-distance*Mathf.Tan(basePitch*Mathf.Deg2Rad);
+            float pitch=orbitMode?orbitPitchDegrees:basePitch;
+            float poseHeight=orbitMode?pivotHeight+distance*Mathf.Tan(pitch*Mathf.Deg2Rad):height;
+            Vector3 desired = followedGround - forward * distance + Vector3.up * poseHeight;
             // Both collision and contraction use a ground-anchored torso pivot. The camera moves
             // diagonally forward/down toward it; the target never becomes a point below the camera.
             Vector3 origin = ground + Vector3.up*pivotHeight;
