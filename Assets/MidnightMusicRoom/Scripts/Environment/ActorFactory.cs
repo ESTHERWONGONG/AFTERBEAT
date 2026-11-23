@@ -7,6 +7,8 @@ namespace MidnightMusicRoom
     {
         public static Transform CreateGirl(Transform parent)
         {
+            var approved = Resources.Load<GameObject>("Characters/Xiami04/Xiami04");
+            if (approved != null) return Object.Instantiate(approved, parent, false).transform;
             var root = new GameObject("GirlVisual_Placeholder").transform;
             root.SetParent(parent, false);
             var coat = PrimitiveFactory.Material("Girl_Coat", Palette.Girl);

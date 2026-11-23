@@ -153,6 +153,7 @@ namespace MidnightMusicRoom
             var root=new GameObject(name).transform;root.SetParent(actorRoot);root.position=position;
             var visual=doll?ActorFactory.CreateDoll(root,sweeper):ActorFactory.CreateGirl(root);
             var actor=new Actor{root=root,visual=visual,from=position,to=position,start=-100,duration=.4f,hammer=FindChild(visual,"HammerPivot"),sweep=FindChild(visual,"SweepPivot"),telegraphArm=doll?FindChild(visual,"LeftArm"):null};
+            actor.pose=visual.GetComponent<Xiami04PoseDriver>();
             if(rearFollowMode&&doll){actor.baseScale=Vector3.one*(sweeper?1.5f:1.3f);visual.localScale=actor.baseScale;}
             actor.renderers=visual.GetComponentsInChildren<Renderer>();actor.colors=new Color[actor.renderers.Length];
             for(int i=0;i<actor.renderers.Length;i++)actor.colors[i]=actor.renderers[i].sharedMaterial.GetColor("_BaseColor");
@@ -495,6 +496,7 @@ namespace MidnightMusicRoom
         class Actor
         {
             public Transform root,visual,hammer,sweep,telegraphArm;public Vector3 from,to;public float start,duration,height;
+            public Xiami04PoseDriver pose;
             public Vector3 baseScale=Vector3.one;
             public Transform healthRoot;public Renderer[] healthPips,renderers;public Color[] colors;
             MaterialPropertyBlock flash=new MaterialPropertyBlock();bool wasHurt;
@@ -510,6 +512,7 @@ namespace MidnightMusicRoom
                 root.position=Vector3.Lerp(from,to,Mathf.SmoothStep(0,1,p));
                 float y=p<1?Mathf.Sin(p*Mathf.PI)*height:Mathf.Sin(Time.unscaledTime*3)*.012f;
                 visual.localPosition=new Vector3(0,y,0);
+                if(pose!=null)pose.EvaluatePose(p,p<1,Time.unscaledTime-attackStart,Time.unscaledTime-hurtStart);
                 if(hammer!=null){float a=(Time.unscaledTime-attackStart)/.32f;hammer.localRotation=Quaternion.Euler(a>0&&a<1?-Mathf.Sin(a*Mathf.PI)*110:0,0,0);}
                 if(sweep!=null){float s=(Time.unscaledTime-sweepStart)/.25f;sweep.localRotation=Quaternion.Euler(0,s>0&&s<1?Mathf.Sin(s*Mathf.PI)*140:0,0);}
                 if(healthRoot!=null)healthRoot.rotation=Quaternion.identity;
