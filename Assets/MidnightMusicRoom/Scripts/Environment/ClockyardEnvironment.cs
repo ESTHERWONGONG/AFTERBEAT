@@ -111,7 +111,7 @@ namespace MidnightMusicRoom
                 wax = Mat("CY_IvoryWax", Palette.Hex("D6C5A3")); flame = Mat("CY_WarmFlame", Gold, 3.2f);
                 wood = Mat("CY_DarkOak", Palette.Hex("3D3430")); dark = Mat("CY_NicheDark", Shadow * .4f);
                 inlay = Mat("CY_RitualInlay", Palette.Hex("887D68"), .08f);
-                stone.mainTexture = StoneTexture(false); wall.mainTexture = StoneTexture(true); edge.mainTexture = wall.mainTexture;
+                stone.mainTexture = StoneTexture(false); wall.mainTexture = StoneTexture(true); edge.mainTexture = StoneGrainTexture();
                 linen.mainTexture = LinenTexture(); stone.EnableKeyword("_EMISSION");
                 brass.SetFloat("_Metallic", .62f); brass.SetFloat("_Smoothness", .28f);
                 linen.SetFloat("_Cull", 0);
@@ -193,14 +193,22 @@ namespace MidnightMusicRoom
             public void CoveredMarker(string name, Vector3 pos, float yaw, Vector3 dims)
             {
                 var g=Group(name,props);g.localPosition=pos;g.localRotation=Quaternion.Euler(0,yaw,0);
-                if(Model("M04_covered_marker",g,dims)==null)
+                var marker=Model("M04_covered_marker",g,new Vector3(Mathf.Min(dims.x,dims.y*.38f),dims.y-.3f,dims.z*.92f));
+                if(marker==null)
                 {
                     Cube("StoneBase",g,new Vector3(0,.12f,0),new Vector3(dims.x,.24f,dims.z),wall);
                     MeshObject("SingleShroud_BroadFolds",g,Drape(dims),linen);
                     Symbol(pos+Quaternion.Euler(0,yaw,0)*new Vector3(0,dims.y*.52f,-dims.z*.38f),new Vector3(0,yaw,0),Mathf.Min(dims.x*.25f,.4f),inlay);
                 }
+                else
+                {
+                    // Preserve the original furniture footprint with a visible plinth, while the
+                    // tall cloth figure keeps its narrow silhouette instead of being stretched.
+                    Cube("BroadShrinePlinth",g,new Vector3(0,.15f,0),new Vector3(dims.x,.3f,dims.z),edge);
+                    marker.localPosition+=Vector3.up*.3f;
+                }
                 var collider=g.gameObject.AddComponent<BoxCollider>();collider.center=new Vector3(0,dims.y*.48f,0);collider.size=new Vector3(dims.x,dims.y*.96f,dims.z);
-                CandleCluster(pos+Quaternion.Euler(0,yaw,0)*new Vector3(dims.x*.26f,.245f,-dims.z*.23f),3);
+                CandleCluster(pos+Quaternion.Euler(0,yaw,0)*new Vector3(dims.x*.26f,marker==null?.245f:.305f,-dims.z*.23f),3);
             }
 
             public void Table(string name, Vector3 pos, float yaw, Vector3 dims)
@@ -272,9 +280,22 @@ namespace MidnightMusicRoom
             public Renderer Exit(Vector3 pos,float yaw)
             {
                 var g=Group("06_WarmExit",props);g.localPosition=pos;g.localRotation=Quaternion.Euler(0,yaw,0);
-                Cube("DoorBody",g,new Vector3(0,1.65f,.07f),new Vector3(2.2f,3.3f,.12f),wood);
-                for(int i=-1;i<=1;i++)Cube("DoorBoards",g,new Vector3(i*.62f,1.6f,-.02f),new Vector3(.045f,3.1f,.05f),metal);
-                var panel=Cube("FreeExit_WarmGoal",g,new Vector3(.98f,1.65f,-.05f),new Vector3(.035f,3.3f,.035f),Mat("CY_ExitReactivePanel",Gold,1.1f)).GetComponent<Renderer>();
+                if(Resources.Load<GameObject>("Clockyard/Models/M03_door_left")!=null)
+                {
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var hinge=Group(side<0?"DoorLeft_HingePivot":"DoorRight_HingePivot",g);hinge.localPosition=Vector3.right*side*1.1f;
+                        var leaf=Group("Leaf_NormalizedCenter",hinge);leaf.localPosition=Vector3.right*-side*.55f;
+                        if(side>0)leaf.localScale=new Vector3(-1,1,1);
+                        Model("M03_door_left",leaf,new Vector3(1.1f,3.3f,.16f));
+                    }
+                }
+                else
+                {
+                    Cube("DoorBody",g,new Vector3(0,1.65f,.07f),new Vector3(2.2f,3.3f,.12f),wood);
+                    for(int i=-1;i<=1;i++)Cube("DoorBoards",g,new Vector3(i*.62f,1.6f,-.02f),new Vector3(.045f,3.1f,.05f),metal);
+                }
+                var panel=Cube("FreeExit_WarmGoal",g,new Vector3(0,1.65f,-.09f),new Vector3(.035f,3.3f,.035f),Mat("CY_ExitReactivePanel",Gold,1.1f)).GetComponent<Renderer>();
                 Point("ExitWarmPool",lights,pos+new Vector3(.6f,1.6f,-.5f),Gold,5,4.5f);
                 CandleCluster(pos+new Vector3(-1.3f,.08f,-.3f),3);return panel;
             }
@@ -355,7 +376,11 @@ namespace MidnightMusicRoom
             {
                 var texture=new Texture2D(64,64,TextureFormat.RGBA32,false){name="Clockyard_SoftBeamFalloff",wrapMode=TextureWrapMode.Clamp};
                 var pixels=new Color[64*64];for(int y=0;y<64;y++)for(int x=0;x<64;x++){float u=(x+.5f)/64,vv=(y+.5f)/64;float a=Mathf.Pow(Mathf.Sin(u*Mathf.PI),3)*Mathf.Sin(vv*Mathf.PI);pixels[y*64+x]=new Color(1,1,1,a);}texture.SetPixels(pixels);texture.Apply();
-                var mat=Unlit("CY_DustLightShaft",texture,false);Transparent(mat);mat.SetColor("_BaseColor",new Color(color.r,color.g,color.b,alpha*.45f));
+                // Use a dedicated transparent pass: the build must not strip a surface variant
+                // that was only enabled by a runtime-created URP material.
+                var shader=Resources.Load<Shader>("Clockyard/ClockyardSoftBeam");
+                if(shader==null)throw new InvalidOperationException("Clockyard beam shader is missing.");
+                var mat=new Material(shader){name="CY_DustLightShaft"};mat.SetTexture("_BaseMap",texture);mat.SetColor("_BaseColor",new Color(color.r,color.g,color.b,alpha*.45f));
                 var go=new GameObject("03_AtmosphericLightShaft",typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(lights,false);
                 var mesh=new Mesh{name="DustShaftCross"};var v=new List<Vector3>();var t=new List<int>();var uv=new List<Vector2>();
                 foreach(var axis in new[]{Vector3.right,Vector3.forward}){int n=v.Count;v.Add(floor-axis*width*.5f);v.Add(floor+direction-axis*.3f);v.Add(floor+direction+axis*.3f);v.Add(floor+axis*width*.5f);uv.AddRange(new[]{new Vector2(0,0),new Vector2(0,1),new Vector2(1,1),new Vector2(1,0)});t.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});}
@@ -365,12 +390,15 @@ namespace MidnightMusicRoom
             Transform Model(string id,Transform parent,Vector3 targetSize)
             {
                 var prefab=Resources.Load<GameObject>("Clockyard/Models/"+id);if(prefab==null)return null;
-                var obj=UnityEngine.Object.Instantiate(prefab,parent,false);obj.name=id+"_Tripo";
+                // FBX roots can retain an axis-conversion rotation. Scale an unrotated mount
+                // in scene axes, so height and depth never trade places on those imports.
+                var mount=Group(id+"_Tripo",parent);
+                var obj=UnityEngine.Object.Instantiate(prefab,mount,false);obj.name=id+"_ImportedMesh";
                 foreach(var col in obj.GetComponentsInChildren<Collider>())col.enabled=false;
-                var renderers=obj.GetComponentsInChildren<Renderer>();if(renderers.Length==0)return obj.transform;
-                var bounds=LocalBounds(renderers,parent);var s=bounds.size;
-                obj.transform.localScale=Vector3.Scale(obj.transform.localScale,new Vector3(targetSize.x/Mathf.Max(s.x,.001f),targetSize.y/Mathf.Max(s.y,.001f),targetSize.z/Mathf.Max(s.z,.001f)));
-                bounds=LocalBounds(renderers,parent);obj.transform.localPosition-=new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);return obj.transform;
+                var renderers=obj.GetComponentsInChildren<Renderer>();if(renderers.Length==0)return mount;
+                var bounds=LocalBounds(renderers,mount);var s=bounds.size;
+                mount.localScale=new Vector3(targetSize.x/Mathf.Max(s.x,.001f),targetSize.y/Mathf.Max(s.y,.001f),targetSize.z/Mathf.Max(s.z,.001f));
+                bounds=LocalBounds(renderers,parent);mount.localPosition-=new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);return mount;
             }
 
             static Bounds LocalBounds(Renderer[] renderers,Transform parent)
@@ -426,6 +454,13 @@ namespace MidnightMusicRoom
                     pixels[y*n+x]=new Color(value*.96f,value*.98f,value,1);
                 }
                 texture.SetPixels(pixels);texture.Apply(true,false);return texture;
+            }
+
+            static Texture2D StoneGrainTexture()
+            {
+                const int n=128;var tex=new Texture2D(n,n,TextureFormat.RGBA32,true){name="Clockyard_CopingFineGrain",wrapMode=TextureWrapMode.Repeat};var pixels=new Color[n*n];
+                for(int y=0;y<n;y++)for(int x=0;x<n;x++){float v=.83f+Mathf.PerlinNoise(x*.17f,y*.17f)*.12f+Mathf.PerlinNoise(x*.045f,y*.045f)*.07f;pixels[y*n+x]=new Color(v*.97f,v*.99f,v,1);}
+                tex.SetPixels(pixels);tex.Apply();return tex;
             }
 
             static Texture2D LinenTexture()
