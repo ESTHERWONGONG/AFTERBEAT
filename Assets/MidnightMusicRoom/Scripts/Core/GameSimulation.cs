@@ -20,6 +20,22 @@ namespace MidnightMusicRoom.Core
         public override string ToString() { return "(" + X + ", " + Z + ")"; }
     }
 
+    /// <summary>An undirected wall across the boundary between two adjacent ground cells.</summary>
+    public readonly struct CellEdge : IEquatable<CellEdge>
+    {
+        public readonly Cell From;
+        public readonly Cell To;
+        public CellEdge(Cell from, Cell to)
+        {
+            if (from.ManhattanDistance(to) != 1) throw new ArgumentException("A cell edge must join adjacent cells.");
+            bool ordered = from.X < to.X || (from.X == to.X && from.Z < to.Z);
+            From = ordered ? from : to; To = ordered ? to : from;
+        }
+        public bool Equals(CellEdge other) { return From == other.From && To == other.To; }
+        public override bool Equals(object obj) { return obj is CellEdge && Equals((CellEdge)obj); }
+        public override int GetHashCode() { unchecked { return (From.GetHashCode() * 397) ^ To.GetHashCode(); } }
+    }
+
     public enum PlayerCommand { None, North, South, West, East, Jump }
     public enum EnemyKind { Approach, Sweeper }
     public enum EnemyPhase { Dormant, Approaching, Ready, Telegraph, Sweeping, Recovering, Defeated }
@@ -81,15 +97,17 @@ namespace MidnightMusicRoom.Core
         private readonly HashSet<Cell> footprint;
         private readonly HashSet<Cell> walkable;
         private readonly HashSet<Cell> obstacles;
+        private readonly HashSet<CellEdge> barriers;
         public IReadOnlyCollection<Cell> FootprintCells { get; private set; }
         public IReadOnlyCollection<Cell> WalkableCells { get; private set; }
         public IReadOnlyCollection<Cell> Obstacles { get; private set; }
+        public IReadOnlyCollection<CellEdge> Barriers { get; private set; }
         public IReadOnlyList<EnemySpawn> EnemySpawns { get; private set; }
         public Cell Start { get; private set; }
         public Cell Exit { get; private set; }
 
         public LevelDefinition(IEnumerable<Cell> floorCells, IEnumerable<Cell> blockedCells, Cell start, Cell exit,
-            IEnumerable<EnemySpawn> enemySpawns = null)
+            IEnumerable<EnemySpawn> enemySpawns = null, IEnumerable<CellEdge> barriers = null)
         {
             if (floorCells == null) throw new ArgumentNullException(nameof(floorCells));
             footprint = new HashSet<Cell>(floorCells);
@@ -97,6 +115,10 @@ namespace MidnightMusicRoom.Core
             if (!obstacles.IsSubsetOf(footprint)) throw new ArgumentException("Every obstacle must be inside the footprint.");
             walkable = new HashSet<Cell>(footprint);
             walkable.ExceptWith(obstacles);
+            this.barriers = barriers == null ? new HashSet<CellEdge>() : new HashSet<CellEdge>(barriers);
+            foreach (CellEdge edge in this.barriers)
+                if (edge.From.ManhattanDistance(edge.To) != 1 || !footprint.Contains(edge.From) || !footprint.Contains(edge.To))
+                    throw new ArgumentException("Every barrier must join adjacent cells inside the footprint.", nameof(barriers));
             if (!walkable.Contains(start) || !walkable.Contains(exit)) throw new ArgumentException("Start and exit must be walkable.");
             var spawns = enemySpawns == null ? new List<EnemySpawn>() : new List<EnemySpawn>(enemySpawns);
             var occupied = new HashSet<Cell>();
@@ -107,10 +129,16 @@ namespace MidnightMusicRoom.Core
             FootprintCells = new ReadOnlyCollection<Cell>(new List<Cell>(footprint));
             WalkableCells = new ReadOnlyCollection<Cell>(new List<Cell>(walkable));
             Obstacles = new ReadOnlyCollection<Cell>(new List<Cell>(obstacles));
+            Barriers = new ReadOnlyCollection<CellEdge>(new List<CellEdge>(this.barriers));
             EnemySpawns = new ReadOnlyCollection<EnemySpawn>(spawns);
         }
         public bool IsWalkable(Cell cell) { return walkable.Contains(cell); }
         public bool IsInsideFootprint(Cell cell) { return footprint.Contains(cell); }
+        public bool CanTraverse(Cell from, Cell to)
+        {
+            return from.ManhattanDistance(to) == 1 && walkable.Contains(from) && walkable.Contains(to) &&
+                !barriers.Contains(new CellEdge(from, to));
+        }
         public static LevelDefinition CreatePrototype()
         {
             var cells = new List<Cell>();
@@ -156,7 +184,7 @@ namespace MidnightMusicRoom.Core
         private int[] observationRemaining;
         public GuidedRouteRules GuidedRoute { get; private set; }
         public int RouteIndex { get { return GuidedRoute == null ? -1 : GuidedRoute.IndexOf(PlayerCell); } }
-        public Cell RouteFacing { get { return GuidedRoute == null ? Facing : GuidedRoute.FacingAt(RouteIndex); } }
+        public Cell RouteFacing { get { return GuidedRoute == null ? Facing : GuidedRoute.FacingAtCell(PlayerCell); } }
         public int TurnSafeThroughBeat { get; private set; }
         public int TurnCount { get; private set; }
         public bool IsTurnSafe { get { return GuidedRoute != null && CurrentBeat >= 0 && CurrentBeat <= TurnSafeThroughBeat; } }
@@ -196,8 +224,13 @@ namespace MidnightMusicRoom.Core
                     throw new ArgumentException("The guided route must connect the level start and exit.", nameof(guidedRoute));
                 foreach (Cell point in guidedRoute.Route)
                     if (!Level.IsWalkable(point)) throw new ArgumentException("Every guided route point must be walkable.", nameof(guidedRoute));
-                foreach (EnemySpawn spawn in Level.EnemySpawns)
-                    if (guidedRoute.IndexOf(spawn.Cell) < 0) throw new ArgumentException("Guided enemies must spawn on the route.", nameof(guidedRoute));
+                if (guidedRoute.RestrictToRoute)
+                    for (int i = 1; i < guidedRoute.Route.Count; i++)
+                        if (!Level.CanTraverse(guidedRoute.Route[i - 1], guidedRoute.Route[i]))
+                            throw new ArgumentException("A restricted route cannot cross a wall barrier.", nameof(guidedRoute));
+                if (guidedRoute.RestrictToRoute)
+                    foreach (EnemySpawn spawn in Level.EnemySpawns)
+                        if (guidedRoute.IndexOf(spawn.Cell) < 0) throw new ArgumentException("Guided enemies must spawn on the route.", nameof(guidedRoute));
             }
             readonlyEnemies = enemies.AsReadOnly();
             Reset();
@@ -255,7 +288,12 @@ namespace MidnightMusicRoom.Core
             }
             Facing = direction;
             Cell target = PlayerCell + direction;
-            if (GuidedRoute != null && (GuidedRoute.IndexOf(target) < 0 || Math.Abs(GuidedRoute.IndexOf(target) - RouteIndex) != 1))
+            if (GuidedRoute != null && GuidedRoute.RestrictToRoute && (GuidedRoute.IndexOf(target) < 0 || Math.Abs(GuidedRoute.IndexOf(target) - RouteIndex) != 1))
+            {
+                Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target);
+                return true;
+            }
+            if (!Level.CanTraverse(PlayerCell, target))
             {
                 Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target);
                 return true;
@@ -278,11 +316,6 @@ namespace MidnightMusicRoom.Core
                 Raise(SimulationEventKind.EnemyDamaged, target, target, enemyAtTarget.Id, enemyAtTarget.Id);
                 if (enemyAtTarget.Health == 0)
                     Raise(SimulationEventKind.EnemyDefeated, target, target, enemyAtTarget.Id, enemyAtTarget.Id);
-                return true;
-            }
-            if (!Level.IsWalkable(target))
-            {
-                Raise(SimulationEventKind.PlayerBlocked, PlayerCell, target);
                 return true;
             }
             Cell oldRouteFacing = RouteFacing;
@@ -365,17 +398,19 @@ namespace MidnightMusicRoom.Core
             Cell p = enemy.Cell;
             for (int i = 0; i < 2; i++)
             {
-                p += enemy.Facing;
-                if (!Level.IsWalkable(p)) return false;
+                Cell next = p + enemy.Facing;
+                if (!Level.CanTraverse(p, next)) return false;
+                p = next;
                 if (p == cell) return true;
             }
             return false;
         }
         private void MoveApproach(EnemyState enemy)
         {
-            if (enemy.Cell.ManhattanDistance(PlayerCell) <= 1) return;
+            int distance = enemy.Cell.ManhattanDistance(PlayerCell);
+            if (distance == 0 || (distance == 1 && Level.CanTraverse(enemy.Cell, PlayerCell))) return;
             Cell next;
-            bool hasNext = GuidedRoute == null ? TryNextPathStep(enemy, out next) : TryNextGuidedStep(enemy, out next);
+            bool hasNext = GuidedRoute == null || !GuidedRoute.RestrictToRoute ? TryNextPathStep(enemy, out next) : TryNextGuidedStep(enemy, out next);
             if (!hasNext || next == PlayerCell || GetEnemyAt(next) != null) return;
             Cell from = enemy.Cell; enemy.Cell = next; enemy.Facing = next - from;
             Raise(SimulationEventKind.EnemyMoved, from, next, enemy.Id, enemy.Id);
@@ -397,7 +432,8 @@ namespace MidnightMusicRoom.Core
                 foreach (Cell direction in Directions)
                 {
                     Cell neighbor = current + direction;
-                    if (!Level.IsWalkable(neighbor) || previous.ContainsKey(neighbor)) continue;
+                    if (!Level.CanTraverse(current, neighbor) || previous.ContainsKey(neighbor)) continue;
+                    if (GuidedRoute != null && !GuidedRoute.RestrictToRoute && !InsideFreeApproachRoom(neighbor)) continue;
                     EnemyState occupying = GetEnemyAt(neighbor);
                     if (occupying != null && occupying != enemy) continue;
                     previous[neighbor] = current; queue.Enqueue(neighbor);
@@ -418,7 +454,7 @@ namespace MidnightMusicRoom.Core
                 foreach (Cell direction in Directions)
                 {
                     Cell neighbor = current + direction;
-                    if (!Level.IsWalkable(neighbor) || distances.ContainsKey(neighbor)) continue;
+                    if (!Level.CanTraverse(current, neighbor) || distances.ContainsKey(neighbor)) continue;
                     distances[neighbor] = distance + 1; queue.Enqueue(neighbor);
                 }
             }
@@ -427,6 +463,12 @@ namespace MidnightMusicRoom.Core
         public PlayerCommand GetRouteCommand(int step)
         {
             if (GuidedRoute == null || (step != -1 && step != 1)) return PlayerCommand.None;
+            if (!GuidedRoute.RestrictToRoute)
+            {
+                Cell facing = RouteFacing;
+                return facing.X != 0 ? (facing.X * step > 0 ? PlayerCommand.East : PlayerCommand.West) :
+                    (facing.Z * step > 0 ? PlayerCommand.North : PlayerCommand.South);
+            }
             int target = RouteIndex + step;
             if (target < 0 || target >= GuidedRoute.Route.Count) return PlayerCommand.None;
             Cell direction = GuidedRoute.Route[target] - PlayerCell;
@@ -453,8 +495,17 @@ namespace MidnightMusicRoom.Core
                 if (!enemy.IsAlive || enemyReleased[id]) continue;
                 if (!gateEntered[id])
                 {
-                    int activation = enemy.Kind == EnemyKind.Approach ? GuidedRoute.ApproachActivationIndex : GuidedRoute.SweeperActivationIndex;
-                    if (RouteIndex < activation) continue;
+                    if (GuidedRoute.RestrictToRoute)
+                    {
+                        int activation = enemy.Kind == EnemyKind.Approach ? GuidedRoute.ApproachActivationIndex : GuidedRoute.SweeperActivationIndex;
+                        if (RouteIndex < activation) continue;
+                    }
+                    else
+                    {
+                        bool entered = enemy.Kind == EnemyKind.Approach ?
+                            InsideFreeApproachRoom(PlayerCell) && PlayerCell.Z >= 9 : PlayerCell.X >= 11;
+                        if (!entered) continue;
+                    }
                     gateEntered[id] = true;
                     observationRemaining[id] = GuidedRoute.ObservationBeats;
                 }
@@ -495,6 +546,8 @@ namespace MidnightMusicRoom.Core
             next = GuidedRoute.Route[nextIndex];
             return next != enemy.Cell;
         }
+        private static bool InsideFreeApproachRoom(Cell cell)
+        { return cell.X >= 0 && cell.X <= 8 && cell.Z >= 6 && cell.Z <= 11; }
         public static Cell DirectionFor(PlayerCommand command)
         {
             switch (command)

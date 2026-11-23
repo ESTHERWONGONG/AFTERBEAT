@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f4c562bc97d24dd9bb344c57b3e0387, type: 3}
+  m_Name: BC1RearCamera
+  m_EditorClassIdentifier: Assembly-CSharp::MidnightMusicRoom.CameraProfile
+  followOffset: {x: -5, y: 7, z: -7.5}
+  minimumGroundX: 3
+  groundLookAhead: {x: 0, y: 0, z: 1}
+  fieldOfView: 48
+  positionDamping: 0.35
+  stageId: BC1_RearFollow
+  firstPersonEyeHeight: 1
+  firstPersonFieldOfView: 68
+  firstPersonDownwardPitch: 6
+  firstPersonJumpEyeRise: 0.38
+  rearDistance: 3.2
+  rearHeight: 1.85
+  rearLookAhead: 0.5
+  rearLookHeight: 0.65
+  rearFieldOfView: 60

@@ -18,6 +18,7 @@ namespace MidnightMusicRoom
         [Min(0)] public float neighboringWallSpan=3.6f;
         [Min(.1f)] public float fadeSpeed = 10f;
         public LayerMask wallLayers = ~0;
+        public bool includeFurniture;
 
         readonly Dictionary<Transform, SegmentState> states = new Dictionary<Transform, SegmentState>();
         readonly HashSet<Transform> occluding = new HashSet<Transform>();
@@ -98,7 +99,8 @@ namespace MidnightMusicRoom
                 foreach (RaycastHit hit in hits)
                 {
                     Transform ancestor = hit.collider.transform;
-                    while (ancestor != null && !ancestor.name.StartsWith("WallSegment_", System.StringComparison.Ordinal))
+                    while (ancestor != null && !ancestor.name.StartsWith("WallSegment_", System.StringComparison.Ordinal)&&
+                        !(includeFurniture&&ancestor.name.StartsWith("BC1_",System.StringComparison.Ordinal)))
                         ancestor = ancestor.parent;
                     if (ancestor != null)
                     {

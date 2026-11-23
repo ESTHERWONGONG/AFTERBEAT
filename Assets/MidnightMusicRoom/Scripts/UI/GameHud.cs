@@ -21,6 +21,7 @@ namespace MidnightMusicRoom
         public string GoalOverride="";
         public string PrimaryButtonText="";
         public bool FirstPerson;
+        public bool RearFollow;
         public float ElapsedSeconds;
         public bool DebugGrid;
         public float TimingWindowMs = 120f;
@@ -35,7 +36,7 @@ namespace MidnightMusicRoom
 
         private TMP_FontAsset font;
         private TextMeshProUGUI tempoText, goalText, feedbackText, debugText, healthText, subtitleText;
-        private TextMeshProUGUI stateTitle, stateBody, buttonLabel, beatCaption, instructions;
+        private TextMeshProUGUI stateTitle, stateBody, buttonLabel, beatCaption, instructions,keyboardHints;
         private GameObject modal;
         private RectTransform modalCard;
         private GameObject firstPersonLeftBackdrop,firstPersonRightBackdrop;
@@ -94,10 +95,16 @@ namespace MidnightMusicRoom
             tempoText.text = $"{snapshot.Bpm:0} BPM  ·  4/4";
             goalText.text = string.IsNullOrEmpty(snapshot.GoalOverride)?$"找到出口\n<size=19>布偶 {snapshot.DefeatedCount}/{snapshot.EnemyCount}</size>":snapshot.GoalOverride;
             subtitleText.text=string.IsNullOrEmpty(snapshot.StageTitle)?"MIDNIGHT MUSIC ROOM   /   RHYTHM PROTOTYPE":snapshot.StageTitle;
-            firstPersonLeftBackdrop.SetActive(snapshot.FirstPerson);
-            firstPersonRightBackdrop.SetActive(snapshot.FirstPerson);
+            firstPersonLeftBackdrop.SetActive(snapshot.FirstPerson||snapshot.RearFollow);
+            firstPersonRightBackdrop.SetActive(snapshot.FirstPerson||snapshot.RearFollow);
             instructions.text=snapshot.FirstPerson?"W / ↑ 前进  ·  S / ↓ 后退  ·  相邻布偶：前进即挥槌  ·  空格大跳":
+                snapshot.RearFollow?"WASD / 方向键：前后左右踩拍  ·  朝相邻布偶挥槌  ·  空格大跳  ·  R 重开  ·  Esc 暂停":
                 "WASD / 方向键踩拍跳步  ·  朝布偶方向挥槌  ·  空格大跳";
+            instructions.rectTransform.anchoredPosition=new Vector2(0,snapshot.RearFollow?31:186);
+            keyboardHints.gameObject.SetActive(!snapshot.RearFollow);
+            feedbackText.rectTransform.anchorMin=feedbackText.rectTransform.anchorMax=new Vector2(.5f,snapshot.RearFollow?1:0);
+            feedbackText.rectTransform.pivot=new Vector2(.5f,snapshot.RearFollow?1:0);
+            feedbackText.rectTransform.anchoredPosition=new Vector2(0,snapshot.RearFollow?-80:237);
             RenderHealth(snapshot.Health, snapshot.MaxHealth);
             feedbackText.text = snapshot.Feedback ?? "";
             feedbackText.gameObject.SetActive(isRunning && !string.IsNullOrEmpty(snapshot.Feedback));
@@ -161,6 +168,7 @@ namespace MidnightMusicRoom
                 stateTitle.text = "午夜音乐室";
                 stateBody.text = "跟着节拍，穿过音乐教室，找到出口。\n<size=22>WASD / 方向键：每拍一步\n朝相邻布偶移动：原地挥槌\n空格：原地大跳，躲避低扫</size>";
                 if(snapshot.FirstPerson)stateBody.text="先听见，再看见。跟着拍点，找到出口。\n<size=22>W / ↑ 前进；S / ↓ 后退；每拍一步\n前方相邻有布偶：按 W 原地挥槌\n空格大跳；转角自动对齐并安排安全拍</size>";
+                if(snapshot.RearFollow)stateBody.text="跟在女孩身后，踩拍穿过音乐教室。\n<size=22>WASD / 方向键：相对镜头前后左右，每拍一步\n朝相邻布偶方向按键：原地挥槌\n空格大跳；转角自动对齐，留安全拍</size>";
                 buttonLabel.text = "开始  /  Enter";
             }
             stateTitle.color = mode == "Lost" ? HudTheme.Warning : HudTheme.Ivory;
@@ -216,7 +224,7 @@ namespace MidnightMusicRoom
             }
             beatCaption = Text("BeatCaption", root, new Vector2(.5f, 0), new Vector2(0, 80),
                 new Vector2(800, 28), "听拍点，再行动", 18, TextAlignmentOptions.Center, HudTheme.SecondaryText);
-            Text("KeyboardHints", root, new Vector2(.5f, 0), new Vector2(0, 31), new Vector2(1450, 30),
+            keyboardHints=Text("KeyboardHints", root, new Vector2(.5f, 0), new Vector2(0, 31), new Vector2(1450, 30),
                 "Enter 开始   ·   R 重开   ·   Esc 暂停   ·   F1 调试网格", 17,
                 TextAlignmentOptions.Center, HudTheme.SecondaryText);
             debugText = Text("DebugStatus", root, new Vector2(.5f, 1), new Vector2(0, -130),

@@ -17,5 +17,11 @@ namespace MidnightMusicRoom
         [Range(55,80)] public float firstPersonFieldOfView=68;
         [Range(0,15)] public float firstPersonDownwardPitch=6;
         [Range(.1f,.65f)] public float firstPersonJumpEyeRise=.38f;
+        [Header("Rear follow RPG view")]
+        [Range(1.5f,5)] public float rearDistance=3.2f;
+        [Range(1,3)] public float rearHeight=1.85f;
+        [Range(0,2)] public float rearLookAhead=.5f;
+        [Range(.2f,1.5f)] public float rearLookHeight=.65f;
+        [Range(50,85)] public float rearFieldOfView=60f;
     }
 }

@@ -224,7 +224,7 @@ internal static class CoreTests
             EnemyPathAndOccupancy(); WinAndReset(); DeterministicStress(); FullPrototypeRoute();
             DefaultHealthAndEnemyDamage(); PlayerDamageAndNoHealing(); ConfigurableCombatAndClamping();
             Console.WriteLine("PASS: 11 domain test groups; " + assertions + " assertions.");
-            GuidedTests.Run(); return 0;
+            GuidedTests.Run(); RearFollowTests.Run(); return 0;
         }
         catch (Exception exception) { Console.Error.WriteLine("FAIL: " + exception); return 1; }
     }

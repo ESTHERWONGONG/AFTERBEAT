@@ -15,6 +15,8 @@ namespace MidnightMusicRoom
         public TMP_FontAsset font;
         [Header("First person guided comparison")]
         public bool firstPersonMode;
+        public bool rearFollowMode;
+        public bool UsesStagedCamera => firstPersonMode||rearFollowMode;
         [Header("Scene progression")]
         public bool isTutorial;
         public bool autoStartOnLoad;
@@ -25,12 +27,16 @@ namespace MidnightMusicRoom
         public bool TutorialDodgeComplete { get; private set; }
         public bool TutorialForwardComplete { get; private set; }
         public bool TutorialBackwardComplete { get; private set; }
-        public bool TutorialComplete => (firstPersonMode ? TutorialForwardComplete&&TutorialBackwardComplete : TutorialDirectionMask==15)&&TutorialAttackComplete&&TutorialDodgeComplete;
+        public int TutorialRelativeDirectionMask { get; private set; }
+        public bool TutorialComplete => (rearFollowMode?TutorialRelativeDirectionMask==15:firstPersonMode ? TutorialForwardComplete&&TutorialBackwardComplete : TutorialDirectionMask==15)&&TutorialAttackComplete&&TutorialDodgeComplete;
         [Min(.5f)] public float cellSize=1.2f;
         public GameSimulation Simulation { get; private set; }
         public BeatClock Clock { get; private set; }
         public FixedCameraRig CameraRig { get; private set; }
         public FirstPersonCameraRig FirstPersonRig { get; private set; }
+        public RearFollowCameraRig RearFollowRig { get; private set; }
+        public Camera ActiveCamera => rearFollowMode?RearFollowRig.OutputCamera:firstPersonMode?FirstPersonRig.OutputCamera:CameraRig.OutputCamera;
+        public bool IsViewTurning => rearFollowMode?RearFollowRig.IsTurning:firstPersonMode&&FirstPersonRig.IsTurning;
         public Transform GroundAnchor { get; private set; }
         public bool HasStarted { get; private set; }
         public bool Paused { get; private set; }
@@ -60,18 +66,27 @@ namespace MidnightMusicRoom
             if(cameraProfile==null) cameraProfile=ScriptableObject.CreateInstance<CameraProfile>();
             if(!musicTrack.Validate(out string error)) throw new System.InvalidOperationException(error);
             Simulation=new GameSimulation(levelLayout!=null?levelLayout.CreateDefinition():null,
-                guidedRoute:firstPersonMode?GuidedRouteRules.CreateBC1():null);
+                guidedRoute:rearFollowMode?GuidedRouteRules.CreateBC1Free():firstPersonMode?GuidedRouteRules.CreateBC1():null);
             Simulation.EventRaised+=OnSimulationEvent;
-            var env=firstPersonMode?SceneEnvironment.BuildFirstPerson(Simulation.Level,cellSize):
+            var env=UsesStagedCamera?SceneEnvironment.BuildFirstPerson(Simulation.Level,cellSize):
                 levelLayout!=null&&!levelLayout.usePrototypeDecor?SceneEnvironment.BuildGeneric(Simulation.Level,cellSize):SceneEnvironment.Build(cellSize);
             floorPulse=env.GetComponent<FloorPulse>();
+            if(rearFollowMode){var guidance=env.transform.Find("Route_InlaidFootfalls");if(guidance!=null)guidance.gameObject.SetActive(false);}
             warningMaterial=PrimitiveFactory.Material("LowSweepWarning",Palette.Warning,1.0f);
             healthFull=PrimitiveFactory.Material("EnemyHealth_Filled",Palette.Accent,.5f);
             healthEmpty=PrimitiveFactory.Material("EnemyHealth_Empty",Palette.Shadow);
             actorRoot=new GameObject("Actors_ReplaceVisualChildrenTomorrow").transform;
             GroundAnchor=new GameObject("PlayerGroundAnchor_NoJump_NoYaw").transform;
             GroundAnchor.position=World(Simulation.PlayerCell);
-            if(firstPersonMode)
+            if(rearFollowMode)
+            {
+                RearFollowRig=new GameObject("CameraRig_RearFollow_Independent").AddComponent<RearFollowCameraRig>();
+                RearFollowRig.distance=cameraProfile.rearDistance;RearFollowRig.height=cameraProfile.rearHeight;
+                RearFollowRig.lookAhead=cameraProfile.rearLookAhead;RearFollowRig.lookHeight=cameraProfile.rearLookHeight;
+                RearFollowRig.fieldOfView=cameraProfile.rearFieldOfView;RearFollowRig.Initialize(GroundAnchor,cellSize);
+                viewFacing=Simulation.RouteFacing;RearFollowRig.ResetView(viewFacing);
+            }
+            else if(firstPersonMode)
             {
                 FirstPersonRig=new GameObject("CameraRig_FirstPerson_Independent").AddComponent<FirstPersonCameraRig>();
                 FirstPersonRig.Initialize(GroundAnchor,cellSize);
@@ -110,12 +125,19 @@ namespace MidnightMusicRoom
             enemies.Clear();
             player=CreateActor("Girl_GridRoot",World(Simulation.PlayerCell),false,false);
             if(firstPersonMode)player.visual.gameObject.SetActive(false);
-            else CameraRig.GetComponent<CameraWallOcclusion>().target=player.root;
+            else if(!rearFollowMode)CameraRig.GetComponent<CameraWallOcclusion>().target=player.root;
+            if(rearFollowMode)
+            {
+                RearFollowRig.ignoredRoot=player.root;
+                var occlusion=RearFollowRig.gameObject.AddComponent<CameraWallOcclusion>();
+                occlusion.camera=RearFollowRig.OutputCamera;occlusion.target=player.root;
+                occlusion.includeFurniture=true;occlusion.neighboringWallSpan=0;
+            }
             foreach(var e in Simulation.Enemies)
             {
                 var a=CreateActor("Doll_"+e.Id,World(e.Cell),true,e.Kind==EnemyKind.Sweeper);
                 a.healthRoot=new GameObject("EnemyHealth").transform;a.healthRoot.SetParent(a.root,false);
-                a.healthRoot.localPosition=Vector3.up*(firstPersonMode?1.26f:1.55f);
+                a.healthRoot.localPosition=Vector3.up*(rearFollowMode?1.28f*a.baseScale.x+.1f:firstPersonMode?1.26f:1.55f);
                 a.healthPips=new Renderer[e.MaxHealth];
                 for(int i=0;i<e.MaxHealth;i++)a.healthPips[i]=PrimitiveFactory.Create("HP_"+i,PrimitiveType.Cube,a.healthRoot,new Vector3((i-(e.MaxHealth-1)*.5f)*.18f,0,0),new Vector3(.14f,.06f,.08f),healthFull).GetComponent<Renderer>();
                 enemies[e.Id]=a;
@@ -127,6 +149,7 @@ namespace MidnightMusicRoom
             var root=new GameObject(name).transform;root.SetParent(actorRoot);root.position=position;
             var visual=doll?ActorFactory.CreateDoll(root,sweeper):ActorFactory.CreateGirl(root);
             var actor=new Actor{root=root,visual=visual,from=position,to=position,start=-100,duration=.4f,hammer=FindChild(visual,"HammerPivot"),sweep=FindChild(visual,"SweepPivot"),telegraphArm=doll?FindChild(visual,"LeftArm"):null};
+            if(rearFollowMode&&doll){actor.baseScale=Vector3.one*(sweeper?1.5f:1.3f);visual.localScale=actor.baseScale;}
             actor.renderers=visual.GetComponentsInChildren<Renderer>();actor.colors=new Color[actor.renderers.Length];
             for(int i=0;i<actor.renderers.Length;i++)actor.colors[i]=actor.renderers[i].sharedMaterial.GetColor("_BaseColor");
             return actor;
@@ -149,10 +172,12 @@ namespace MidnightMusicRoom
             if(Paused) TogglePause();
             TutorialDirectionMask=0;TutorialAttackComplete=TutorialDodgeComplete=false;
             TutorialForwardComplete=TutorialBackwardComplete=false;
+            TutorialRelativeDirectionMask=0;
             Simulation.Reset();HasStarted=false;queued.Clear();CreateActors();ClearWarnings();StartRun();
             turnAt=-1;
             wallKnocks=0;
             if(firstPersonMode){viewFacing=Simulation.RouteFacing;FirstPersonRig.ResetView(viewFacing);}
+            if(rearFollowMode){viewFacing=Simulation.RouteFacing;RearFollowRig.ResetView(viewFacing);}
             floorPulse.ResetPattern();
         }
         public void ContinueOrRestart()
@@ -173,6 +198,7 @@ namespace MidnightMusicRoom
                 if(turnAt>=0)turnAt+=gap;
             }
             if(firstPersonMode)FirstPersonRig.SetPaused(Paused);
+            if(rearFollowMode)RearFollowRig.SetPaused(Paused);
             Clock.SetPaused(Paused);audioSystem.Pause(Paused);queued.Clear();
         }
         void Update()
@@ -193,10 +219,10 @@ namespace MidnightMusicRoom
                 {
                     PlayerCommand c=PlayerCommand.None;
                     if(k.spaceKey.wasPressedThisFrame)c=PlayerCommand.Jump;
-                    else if(k.wKey.wasPressedThisFrame||k.upArrowKey.wasPressedThisFrame)c=firstPersonMode?Simulation.GetRouteCommand(1):PlayerCommand.North;
-                    else if(k.sKey.wasPressedThisFrame||k.downArrowKey.wasPressedThisFrame)c=firstPersonMode?Simulation.GetRouteCommand(-1):PlayerCommand.South;
-                    else if(!firstPersonMode&&(k.aKey.wasPressedThisFrame||k.leftArrowKey.wasPressedThisFrame))c=PlayerCommand.West;
-                    else if(!firstPersonMode&&(k.dKey.wasPressedThisFrame||k.rightArrowKey.wasPressedThisFrame))c=PlayerCommand.East;
+                    else if(k.wKey.wasPressedThisFrame||k.upArrowKey.wasPressedThisFrame)c=rearFollowMode?CameraRelativeCommand(1,0):firstPersonMode?Simulation.GetRouteCommand(1):PlayerCommand.North;
+                    else if(k.sKey.wasPressedThisFrame||k.downArrowKey.wasPressedThisFrame)c=rearFollowMode?CameraRelativeCommand(-1,0):firstPersonMode?Simulation.GetRouteCommand(-1):PlayerCommand.South;
+                    else if(!firstPersonMode&&(k.aKey.wasPressedThisFrame||k.leftArrowKey.wasPressedThisFrame))c=rearFollowMode?CameraRelativeCommand(0,-1):PlayerCommand.West;
+                    else if(!firstPersonMode&&(k.dKey.wasPressedThisFrame||k.rightArrowKey.wasPressedThisFrame))c=rearFollowMode?CameraRelativeCommand(0,1):PlayerCommand.East;
                     if(c!=PlayerCommand.None)SubmitCommand(c);
                 }
             }
@@ -210,7 +236,7 @@ namespace MidnightMusicRoom
             int beat=Clock.NearestBeat(out double error);
             if(beat<4||System.Math.Abs(error)>musicTrack.timingWindowSeconds){SetFeedback("稍等拍点 · 看四拍灯");return false;}
             int gameBeat=beat-4;
-            if(firstPersonMode&&(gameBeat<=Simulation.TurnSafeThroughBeat||FirstPersonRig.IsTurning||turnAt>=0))
+            if(UsesStagedCamera&&(gameBeat<=Simulation.TurnSafeThroughBeat||IsViewTurning||turnAt>=0))
             {SetFeedback("转角安全拍 · 音乐继续");return false;}
             if(beat>Clock.CurrentBeat)
             {
@@ -222,10 +248,19 @@ namespace MidnightMusicRoom
             return accepted;
         }
         public bool SubmitRelative(int step){return SubmitCommand(Simulation.GetRouteCommand(step));}
+        public PlayerCommand CameraRelativeCommand(int forward,int right)
+        {
+            Cell facing=Simulation.RouteFacing;
+            Cell direction=new Cell(facing.X*forward+facing.Z*right,facing.Z*forward-facing.X*right);
+            if(direction.X>0)return PlayerCommand.East;if(direction.X<0)return PlayerCommand.West;
+            if(direction.Z>0)return PlayerCommand.North;if(direction.Z<0)return PlayerCommand.South;
+            return PlayerCommand.None;
+        }
+        public bool SubmitCameraRelative(int forward,int right){return SubmitCommand(CameraRelativeCommand(forward,right));}
         bool BlockTutorialExit(PlayerCommand command)
         {
             if(!isTutorial||TutorialComplete||command==PlayerCommand.None||command==PlayerCommand.Jump)return false;
-            if(firstPersonMode&&!TutorialDodgeComplete)
+            if(UsesStagedCamera&&!TutorialDodgeComplete)
             {
                 var target=Simulation.GetEnemyAt(Simulation.PlayerCell+GameSimulation.DirectionFor(command));
                 if(target!=null&&target.Kind==EnemyKind.Sweeper&&target.Health<=Simulation.PlayerAttackDamage)
@@ -253,12 +288,12 @@ namespace MidnightMusicRoom
             queued.TryGetValue(gameBeat,out command);queued.Remove(gameBeat);
             if(BlockTutorialExit(command))command=PlayerCommand.None;
             Simulation.BeginBeat(gameBeat,command);UpdateWarnings();
-            if(firstPersonMode&&Simulation.RouteIndex>=7&&Simulation.TurnCount==0&&wallKnocks<2)
+            if(UsesStagedCamera&&Simulation.PlayerCell.Z>=8&&Simulation.TurnCount==0&&wallKnocks<2)
             {audioSystem.KnockAt(World(new Cell(6,10)));wallKnocks++;SetFeedback("墙后传来木敲 · 先听见，再看见");}
             var near=new List<Transform>();
             foreach(var e in Simulation.Enemies)if(e.IsActive&&e.Cell.ManhattanDistance(Simulation.PlayerCell)<=3)near.Add(enemies[e.Id].root);
-            if(!firstPersonMode)CameraRig.GetComponent<CameraWallOcclusion>().additionalTargets=near.ToArray();
-            if(firstPersonMode&&Simulation.IsTurnSafe)SetFeedback("转角安全拍 · 音乐继续");
+            if(!UsesStagedCamera)CameraRig.GetComponent<CameraWallOcclusion>().additionalTargets=near.ToArray();
+            if(UsesStagedCamera&&Simulation.IsTurnSafe)SetFeedback("转角安全拍 · 音乐继续");
         }
         void OnMidBeat(int beat){if(beat>=4){Simulation.ResolveMidBeat(beat-4);UpdateWarnings();}}
         void OnSimulationEvent(SimulationEvent e)
@@ -269,23 +304,34 @@ namespace MidnightMusicRoom
                 case SimulationEventKind.PlayerMoved:
                     Cell moved=e.To-e.From;
                     TutorialDirectionMask|=moved.Z>0?1:moved.Z<0?2:moved.X<0?4:8;
-                    if(firstPersonMode)
+                    if(rearFollowMode)
                     {
-                        int delta=Simulation.GuidedRoute.IndexOf(e.To)-Simulation.GuidedRoute.IndexOf(e.From);
-                        if(delta>0)TutorialForwardComplete=true;else TutorialBackwardComplete=true;
+                        int forward=moved.X*viewFacing.X+moved.Z*viewFacing.Z;
+                        int right=moved.X*viewFacing.Z-moved.Z*viewFacing.X;
+                        TutorialRelativeDirectionMask|=forward>0?1:forward<0?2:right<0?4:8;
+                    }
+                    if(UsesStagedCamera)
+                    {
+                        if(firstPersonMode)
+                        {
+                            int delta=Simulation.GuidedRoute.IndexOf(e.To)-Simulation.GuidedRoute.IndexOf(e.From);
+                            if(delta>0)TutorialForwardComplete=true;else TutorialBackwardComplete=true;
+                        }
                         if(viewFacing!=Simulation.RouteFacing){viewFacing=Simulation.RouteFacing;turnAt=Time.unscaledTime+duration;}
                     }
-                    player.Move(World(e.To),duration,.24f); Face(player,Simulation.Facing);SetFeedback("踩拍");break;
+                    player.Move(World(e.To),duration,.24f); Face(player,rearFollowMode?Simulation.RouteFacing:Simulation.Facing);SetFeedback("踩拍");break;
                 case SimulationEventKind.PlayerAttacked:
                     if(firstPersonMode)FirstPersonRig.Attack();
+                    if(rearFollowMode)RearFollowRig.Attack();
                     player.attackStart=Time.unscaledTime;Face(player,Simulation.Facing);audioSystem.Hit();SetFeedback("挥槌命中");break;
                 case SimulationEventKind.PlayerJumped:
                     if(firstPersonMode)FirstPersonRig.Jump(duration*1.14f);
+                    if(rearFollowMode)RearFollowRig.Jump(duration*1.14f);
                     player.Move(World(e.To),duration*1.14f,1.0f);audioSystem.Jump();SetFeedback("大跳 · 躲避低扫");break;
-                case SimulationEventKind.PlayerBlocked:SetFeedback(firstPersonMode&&Simulation.ObservationBeatsRemaining>0?"先看清布偶 · 观察拍结束再交手":firstPersonMode?"沿落脚点前后行动":"前方有墙或家具");break;
+                case SimulationEventKind.PlayerBlocked:SetFeedback(UsesStagedCamera&&Simulation.ObservationBeatsRemaining>0?"先看清布偶 · 观察拍结束再交手":firstPersonMode?"沿落脚点前后行动":"前方有墙或家具");break;
                 case SimulationEventKind.EnemyMoved:
                     enemies[e.ActorId].Move(World(e.To),duration,.13f);Face(enemies[e.ActorId],e.To-e.From);break;
-                case SimulationEventKind.EnemyTelegraphed:Face(enemies[e.ActorId],e.To-e.From);SetFeedback(firstPersonMode?"布偶抬手 · 两拍预告后低扫":"布偶抬手 · 下一拍低扫");break;
+                case SimulationEventKind.EnemyTelegraphed:Face(enemies[e.ActorId],e.To-e.From);SetFeedback(UsesStagedCamera?"布偶抬手 · 两拍预告后低扫":"布偶抬手 · 下一拍低扫");break;
                 case SimulationEventKind.EnemyDefeated:
                     if(Simulation.Enemies[e.EnemyId].Kind==EnemyKind.Approach)TutorialAttackComplete=true;
                     enemies[e.EnemyId].defeatStart=Time.unscaledTime;break;
@@ -294,6 +340,7 @@ namespace MidnightMusicRoom
                     hurtEnemy.SetHealth(Simulation.Enemies[e.EnemyId].Health,healthFull,healthEmpty);break;
                 case SimulationEventKind.PlayerHurt:
                     if(firstPersonMode)FirstPersonRig.Hurt();
+                    if(rearFollowMode)RearFollowRig.Hurt();
                     player.hurtStart=Time.unscaledTime;SetFeedback("受到低扫伤害 · 剩余 "+Simulation.PlayerHealth+" 血");break;
                 case SimulationEventKind.EnemySwept:enemies[e.ActorId].sweepStart=Time.unscaledTime;SetFeedback("低扫！");break;
                 case SimulationEventKind.DodgeSucceeded:TutorialDodgeComplete=true;SetFeedback("躲避成功");break;
@@ -305,22 +352,27 @@ namespace MidnightMusicRoom
         void AnimateActors()
         {
             player.Tick();foreach(var a in enemies.Values)a.Tick();
-            GroundAnchor.position=new Vector3(firstPersonMode?player.root.position.x:Mathf.Max(cameraProfile.minimumGroundX,player.root.position.x),0,player.root.position.z);
-            if(firstPersonMode&&turnAt>=0&&Time.unscaledTime>=turnAt)
-            {FirstPersonRig.SetFacing(viewFacing,false,Mathf.Min(.45f,(float)musicTrack.Interval(Mathf.Max(0,Clock.CurrentBeat))*.72f));turnAt=-1;}
+            GroundAnchor.position=new Vector3(UsesStagedCamera?player.root.position.x:Mathf.Max(cameraProfile.minimumGroundX,player.root.position.x),0,player.root.position.z);
+            if(rearFollowMode&&Time.unscaledTime-player.attackStart>.36f)Face(player,Simulation.RouteFacing);
+            if(UsesStagedCamera&&turnAt>=0&&Time.unscaledTime>=turnAt)
+            {
+                float seconds=Mathf.Min(.45f,(float)musicTrack.Interval(Mathf.Max(0,Clock.CurrentBeat))*.72f);
+                if(rearFollowMode)RearFollowRig.SetFacing(viewFacing,false,seconds);else FirstPersonRig.SetFacing(viewFacing,false,seconds);
+                turnAt=-1;
+            }
             foreach(var e in Simulation.Enemies)
                 if(e.IsAlive)
                 {
                     var a=enemies[e.Id];
-                    if(firstPersonMode)Face(a,Simulation.PlayerCell-e.Cell);
-                    if(firstPersonMode&&a.healthRoot!=null)
+                    if(UsesStagedCamera)Face(a,Simulation.PlayerCell-e.Cell);
+                    if(UsesStagedCamera&&a.healthRoot!=null)
                     {
-                        Vector3 toward=a.root.position-FirstPersonRig.OutputCamera.transform.position;toward.y=0;
+                        Vector3 toward=a.root.position-ActiveCamera.transform.position;toward.y=0;
                         if(toward.sqrMagnitude>.001f)a.healthRoot.rotation=Quaternion.LookRotation(toward);
                     }
                     if(e.Phase==EnemyPhase.Telegraph)a.visual.localRotation=Quaternion.Euler(-10,0,Mathf.Sin(Time.unscaledTime*24)*5);
                     else a.visual.localRotation=Quaternion.identity;
-                    if(firstPersonMode&&a.telegraphArm!=null)
+                    if(UsesStagedCamera&&a.telegraphArm!=null)
                         a.telegraphArm.localRotation=Quaternion.Euler(0,0,e.Phase==EnemyPhase.Telegraph?-125:-30);
                 }
         }
@@ -330,7 +382,7 @@ namespace MidnightMusicRoom
             snapshot.Mode=!HasStarted?"Ready":Paused?"Paused":Clock.CurrentBeat<4?"CountIn":Simulation.State.ToString();
             snapshot.BeatIndex=HasStarted?Clock.CurrentBeat-4:0;snapshot.BeatPhase=Clock.Phase;snapshot.Bpm=musicTrack.bpm;
             snapshot.Feedback=Time.unscaledTime<feedbackUntil?Feedback:"";
-            if(firstPersonMode)
+            if(UsesStagedCamera)
                 foreach(var e in Simulation.Enemies)
                     if(e.IsAlive&&e.Phase==EnemyPhase.Telegraph)
                         snapshot.Feedback="低扫还有 "+Mathf.Max(1,2-(Simulation.CurrentBeat-e.PhaseStartedBeat))+" 拍 · 准备空格大跳";
@@ -342,17 +394,19 @@ namespace MidnightMusicRoom
             snapshot.Health=Simulation.PlayerHealth;snapshot.MaxHealth=Simulation.PlayerMaxHealth;
             snapshot.StageTitle=stageTitle;
             snapshot.FirstPerson=firstPersonMode;
+            snapshot.RearFollow=rearFollowMode;
             snapshot.PrimaryButtonText=isTutorial&&Simulation.State==RunState.Won?"进入关卡1  /  Enter":"";
-            snapshot.GoalOverride=isTutorial?TutorialGoal():firstPersonMode?FirstPersonGoal():"";
+            snapshot.GoalOverride=isTutorial?TutorialGoal():UsesStagedCamera?FirstPersonGoal():"";
             hud.Render(snapshot);
         }
         string FirstPersonGoal()
         {
-            if(Simulation.IsTurnSafe||turnAt>=0||FirstPersonRig.IsTurning)return "安全转向\n<size=19>落地后自动对齐，音乐继续</size>";
+            if(Simulation.IsTurnSafe||turnAt>=0||IsViewTurning)return "安全转向\n<size=19>落地后自动对齐，音乐继续</size>";
             if(Simulation.ObservationBeatsRemaining>0)return "先看清布偶\n<size=19>安全观察 "+Simulation.ObservationBeatsRemaining+" 拍</size>";
             foreach(var e in Simulation.Enemies)
                 if(e.IsAlive&&e.Phase==EnemyPhase.Telegraph)
                     return "低扫预告\n<size=19>还有 "+Mathf.Max(1,2-(Simulation.CurrentBeat-e.PhaseStartedBeat))+" 拍，准备空格</size>";
+            if(rearFollowMode)return "找到暖光出口\n<size=19>WASD四向踩拍 · 可战斗或绕行</size>";
             if(Simulation.RouteIndex<9)return "先听见，再看见\n<size=19>沿落脚点前后踩拍</size>";
             foreach(var e in Simulation.Enemies)
                 if(e.IsAlive&&e.Kind==EnemyKind.Approach)return "前方布偶挡路\n<size=19>W：原地挥槌　S：后退</size>";
@@ -362,6 +416,18 @@ namespace MidnightMusicRoom
         }
         string TutorialGoal()
         {
+            if(rearFollowMode)
+            {
+                if(TutorialRelativeDirectionMask!=15)
+                {
+                    int n=0;for(int i=0;i<4;i++)if((TutorialRelativeDirectionMask&(1<<i))!=0)n++;
+                    return "教学：前后左右踩拍\n<size=19>W / S / A / D 已移动 "+n+"/4</size>";
+                }
+                if(Simulation.IsTurnSafe||Simulation.ObservationBeatsRemaining>0)return FirstPersonGoal();
+                if(!TutorialAttackComplete)return "教学：朝布偶挥槌\n<size=19>向相邻布偶的方向按键，原地攻击</size>";
+                if(!TutorialDodgeComplete)return "教学：大跳躲低扫\n<size=19>两拍预告后，在低扫拍按空格</size>";
+                return "教学完成\n<size=19>走到出口，进入关卡1</size>";
+            }
             if(firstPersonMode)
             {
                 if(!TutorialForwardComplete)return "教学：向前踩拍\n<size=19>按 W / ↑，每拍一步</size>";
@@ -399,10 +465,12 @@ namespace MidnightMusicRoom
             foreach(var enemy in Simulation.Enemies)
             {
                 if(!enemy.IsAlive||(enemy.Phase!=EnemyPhase.Telegraph&&enemy.Phase!=EnemyPhase.Sweeping))continue;
+                var previous=enemy.Cell;
                 for(int i=1;i<=2;i++)
                 {
                     var cell=new Cell(enemy.Cell.X+enemy.Facing.X*i,enemy.Cell.Z+enemy.Facing.Z*i);
-                    if(!Simulation.Level.IsWalkable(cell))break;
+                    if(!Simulation.Level.CanTraverse(previous,cell))break;
+                    previous=cell;
                     Vector3 p=World(cell);float r=cellSize*.42f;
                     warnings.Add(MakeLine("LowSweep_Telegraph",actorRoot,new[]{p+new Vector3(-r,.04f,-r),p+new Vector3(-r,.04f,r),p+new Vector3(r,.04f,r),p+new Vector3(r,.04f,-r),p+new Vector3(-r,.04f,-r)},mat,.05f));
                 }
@@ -416,13 +484,14 @@ namespace MidnightMusicRoom
         class Actor
         {
             public Transform root,visual,hammer,sweep,telegraphArm;public Vector3 from,to;public float start,duration,height;
+            public Vector3 baseScale=Vector3.one;
             public Transform healthRoot;public Renderer[] healthPips,renderers;public Color[] colors;
             MaterialPropertyBlock flash=new MaterialPropertyBlock();bool wasHurt;
             public float hurtStart=-100;
             public float attackStart=-100,defeatStart=-100,sweepStart=-100;
             public void ShiftTime(float gap){start+=gap;attackStart+=gap;if(defeatStart>0)defeatStart+=gap;sweepStart+=gap;hurtStart+=gap;}
             public void SetHealth(int hp,Material full,Material empty){if(healthPips!=null)for(int i=0;i<healthPips.Length;i++)healthPips[i].sharedMaterial=i<hp?full:empty;}
-            public void ResetPose(Vector3 p){root.position=p;root.rotation=Quaternion.identity;visual.localPosition=Vector3.zero;visual.localRotation=Quaternion.identity;visual.localScale=Vector3.one;from=to=p;start=attackStart=defeatStart=sweepStart=hurtStart=-100;height=0;if(healthRoot!=null)healthRoot.gameObject.SetActive(true);}
+            public void ResetPose(Vector3 p){root.position=p;root.rotation=Quaternion.identity;visual.localPosition=Vector3.zero;visual.localRotation=Quaternion.identity;visual.localScale=baseScale;from=to=p;start=attackStart=defeatStart=sweepStart=hurtStart=-100;height=0;if(healthRoot!=null)healthRoot.gameObject.SetActive(true);}
             public void Move(Vector3 target,float seconds,float hop){from=root.position;to=target;start=Time.unscaledTime;duration=seconds;height=hop;}
             public void Tick()
             {
@@ -438,7 +507,7 @@ namespace MidnightMusicRoom
                     for(int i=0;i<renderers.Length;i++)
                     {flash.Clear();if(hurt)flash.SetColor("_BaseColor",Color.Lerp(colors[i],Palette.Warning,Mathf.Abs(Mathf.Sin((Time.unscaledTime-hurtStart)*30))*.85f));renderers[i].SetPropertyBlock(flash);}
                 wasHurt=hurt;
-                if(defeatStart>0){float d=Mathf.Clamp01((Time.unscaledTime-defeatStart)/.3f);visual.localScale=Vector3.one*(1-d);if(healthRoot!=null)healthRoot.gameObject.SetActive(false);}
+                if(defeatStart>0){float d=Mathf.Clamp01((Time.unscaledTime-defeatStart)/.3f);visual.localScale=baseScale*(1-d);if(healthRoot!=null)healthRoot.gameObject.SetActive(false);}
             }
         }
     }

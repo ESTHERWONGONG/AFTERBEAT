@@ -16,10 +16,12 @@ namespace MidnightMusicRoom.Core
         public int SweepTelegraphBeats { get; private set; }
         public int ApproachMinIndex { get; private set; }
         public int ApproachMaxIndex { get; private set; }
+        public bool RestrictToRoute { get; private set; }
 
         public GuidedRouteRules(IEnumerable<Cell> route, int approachActivationIndex = 0,
             int sweeperActivationIndex = 0, int observationBeats = 4, int safeTurnBeats = 1,
-            int sweepTelegraphBeats = 2, int approachMinIndex = 0, int approachMaxIndex = int.MaxValue)
+            int sweepTelegraphBeats = 2, int approachMinIndex = 0, int approachMaxIndex = int.MaxValue,
+            bool restrictToRoute = true)
         {
             if (route == null) throw new ArgumentNullException(nameof(route));
             var points = new List<Cell>(route);
@@ -44,12 +46,22 @@ namespace MidnightMusicRoom.Core
             SweepTelegraphBeats = sweepTelegraphBeats;
             ApproachMinIndex = approachMinIndex;
             ApproachMaxIndex = Math.Min(approachMaxIndex, points.Count - 1);
+            RestrictToRoute = restrictToRoute;
         }
         public int IndexOf(Cell cell) { int index; return indices.TryGetValue(cell, out index) ? index : -1; }
         public Cell FacingAt(int index)
         {
             if (index < 0 || index >= Route.Count) throw new ArgumentOutOfRangeException(nameof(index));
             return index < Route.Count - 1 ? Route[index + 1] - Route[index] : Route[index] - Route[index - 1];
+        }
+        public Cell FacingAtCell(Cell cell)
+        {
+            if (RestrictToRoute) return FacingAt(IndexOf(cell));
+            // BC1 uses broad room zones, not the avatar's last movement direction.
+            // Side-stepping does not make the chase camera orbit on every action.
+            if (cell.X >= 15 && cell.Z >= 10) return new Cell(0, 1);
+            if (cell.Z >= 10 || (cell.Z >= 6 && cell.X >= 5)) return new Cell(1, 0);
+            return new Cell(0, 1);
         }
         public static GuidedRouteRules CreateBC1()
         {
@@ -58,6 +70,10 @@ namespace MidnightMusicRoom.Core
             for (int x = 4; x <= 15; x++) points.Add(new Cell(x, 10));
             points.Add(new Cell(15, 11)); points.Add(new Cell(15, 12));
             return new GuidedRouteRules(points, 9, 17, 4, 1, 2, 5, 14);
+        }
+        public static GuidedRouteRules CreateBC1Free()
+        {
+            return new GuidedRouteRules(CreateBC1().Route, 9, 17, 4, 1, 2, 5, 14, false);
         }
     }
 }
