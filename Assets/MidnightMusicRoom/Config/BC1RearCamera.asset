@@ -27,3 +27,8 @@ MonoBehaviour:
   rearLookAhead: 0.5
   rearLookHeight: 0.65
   rearFieldOfView: 60
+  rearPositionSmoothTime: 0.12
+  rearLateralSmoothTime: 0.1
+  rearMotionPredictionTime: 0.07
+  rearTurnDuration: 0.66
+  rearCollisionRecoveryTime: 0.36

@@ -182,9 +182,11 @@ namespace MidnightMusicRoom.Core
         private bool[] gateEntered;
         private bool[] enemyReleased;
         private int[] observationRemaining;
+        private Cell cachedRouteFacing;
+        public int CameraStage { get; private set; }
         public GuidedRouteRules GuidedRoute { get; private set; }
         public int RouteIndex { get { return GuidedRoute == null ? -1 : GuidedRoute.IndexOf(PlayerCell); } }
-        public Cell RouteFacing { get { return GuidedRoute == null ? Facing : GuidedRoute.FacingAtCell(PlayerCell); } }
+        public Cell RouteFacing { get { return GuidedRoute == null ? Facing : GuidedRoute.RestrictToRoute ? GuidedRoute.FacingAtCell(PlayerCell) : cachedRouteFacing; } }
         public int TurnSafeThroughBeat { get; private set; }
         public int TurnCount { get; private set; }
         public bool IsTurnSafe { get { return GuidedRoute != null && CurrentBeat >= 0 && CurrentBeat <= TurnSafeThroughBeat; } }
@@ -239,6 +241,13 @@ namespace MidnightMusicRoom.Core
         {
             State = RunState.Running; PlayerCell = Level.Start;
             Facing = GuidedRoute == null ? new Cell(1,0) : GuidedRoute.FacingAt(0);
+            CameraStage = 0;
+            if (GuidedRoute != null && !GuidedRoute.RestrictToRoute)
+            {
+                CameraStage = GuidedRoute.AdvanceCameraStage(CameraStage, PlayerCell);
+                cachedRouteFacing = GuidedRoute.FacingForCameraStage(CameraStage);
+            }
+            else cachedRouteFacing = Facing;
             TurnSafeThroughBeat = -1; TurnCount = 0; lastEnemyFreezeBeat = -1;
             gateEntered = new bool[Level.EnemySpawns.Count];
             enemyReleased = new bool[Level.EnemySpawns.Count];
@@ -320,6 +329,11 @@ namespace MidnightMusicRoom.Core
             }
             Cell oldRouteFacing = RouteFacing;
             Cell from = PlayerCell; PlayerCell = target;
+            if (GuidedRoute != null && !GuidedRoute.RestrictToRoute)
+            {
+                CameraStage = GuidedRoute.AdvanceCameraStage(CameraStage, PlayerCell);
+                cachedRouteFacing = GuidedRoute.FacingForCameraStage(CameraStage);
+            }
             if (GuidedRoute != null && oldRouteFacing != RouteFacing) StartTurnSafety();
             Raise(SimulationEventKind.PlayerMoved, from, target);
             if (PlayerCell == Level.Exit)

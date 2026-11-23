@@ -23,5 +23,11 @@ namespace MidnightMusicRoom
         [Range(0,2)] public float rearLookAhead=.5f;
         [Range(.2f,1.5f)] public float rearLookHeight=.65f;
         [Range(50,85)] public float rearFieldOfView=60f;
+        [Header("Rear camera response")]
+        [Range(.03f,.3f)] public float rearPositionSmoothTime=.12f;
+        [Range(.03f,.3f)] public float rearLateralSmoothTime=.10f;
+        [Range(0,.15f)] public float rearMotionPredictionTime=.07f;
+        [Range(.3f,1)] public float rearTurnDuration=.66f;
+        [Range(.05f,.6f)] public float rearCollisionRecoveryTime=.36f;
     }
 }

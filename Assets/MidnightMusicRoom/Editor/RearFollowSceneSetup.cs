@@ -22,6 +22,8 @@ namespace MidnightMusicRoom.EditorTools
             if(camera==null){camera=ScriptableObject.CreateInstance<CameraProfile>();AssetDatabase.CreateAsset(camera,Config+"BC1RearCamera.asset");}
             camera.stageId="BC1_RearFollow";
             camera.rearDistance=3.2f;camera.rearHeight=1.85f;camera.rearLookAhead=.5f;camera.rearLookHeight=.65f;camera.rearFieldOfView=60;
+            camera.rearPositionSmoothTime=.12f;camera.rearLateralSmoothTime=.10f;camera.rearMotionPredictionTime=.07f;
+            camera.rearTurnDuration=.66f;camera.rearCollisionRecoveryTime=.36f;
             EditorUtility.SetDirty(camera);
             MakeLayout("BC1RearLevel.asset");MakeLayout("BC1RearTutorial.asset");
             AssetDatabase.SaveAssets();

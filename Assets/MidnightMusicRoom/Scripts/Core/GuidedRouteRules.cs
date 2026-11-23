@@ -57,11 +57,32 @@ namespace MidnightMusicRoom.Core
         public Cell FacingAtCell(Cell cell)
         {
             if (RestrictToRoute) return FacingAt(IndexOf(cell));
-            // BC1 uses broad room zones, not the avatar's last movement direction.
-            // Side-stepping does not make the chase camera orbit on every action.
-            if (cell.X >= 15 && cell.Z >= 10) return new Cell(0, 1);
-            if (cell.Z >= 10 || (cell.Z >= 6 && cell.X >= 5)) return new Cell(1, 0);
-            return new Cell(0, 1);
+            // Canonical initial heading. A running free game keeps its own stage history,
+            // so input and camera use GameSimulation.RouteFacing inside the transition bands.
+            return FacingForCameraStage(AdvanceCameraStage(0, cell));
+        }
+        internal int AdvanceCameraStage(int previousStage, Cell cell)
+        {
+            if (previousStage < 0 || previousStage > 2)
+                throw new ArgumentOutOfRangeException(nameof(previousStage));
+            // Distinct entry/exit bands prevent side-steps along a doorway from repeatedly
+            // requesting 90-degree turns. Stages: entrance north, rehearsal east, final north.
+            if (previousStage == 2)
+            {
+                if (cell.X > 13 && cell.Z > 8) return 2;
+                return cell.X <= 4 && cell.Z <= 8 ? 0 : 1;
+            }
+            if (previousStage == 1)
+            {
+                if (cell.X >= 15 && cell.Z >= 10) return 2;
+                return cell.X <= 4 && cell.Z <= 8 ? 0 : 1;
+            }
+            if (cell.X >= 15 && cell.Z >= 10) return 2;
+            return cell.Z >= 10 || (cell.Z >= 6 && cell.X >= 5) ? 1 : 0;
+        }
+        internal Cell FacingForCameraStage(int stage)
+        {
+            return stage == 1 ? new Cell(1, 0) : new Cell(0, 1);
         }
         public static GuidedRouteRules CreateBC1()
         {

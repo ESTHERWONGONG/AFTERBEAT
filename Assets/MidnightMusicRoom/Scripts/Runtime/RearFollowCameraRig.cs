@@ -15,10 +15,17 @@ namespace MidnightMusicRoom
         [Range(0f, 1.5f)] public float lookAhead = .5f;
         [Range(.1f, 1.2f)] public float lookHeight = .5f;
         [Range(45f, 80f)] public float fieldOfView = 62f;
-        [Range(.01f, .3f)] public float positionSmoothTime = .055f;
+        [Range(.01f, .3f)] public float positionSmoothTime = .12f;
+        [Range(.01f, .3f)] public float lateralSmoothTime = .10f;
+        [Range(0f,.15f)] public float motionPredictionTime=.07f;
+        [Range(.02f,.25f)] public float predictionSmoothTime=.09f;
+        [Range(0f,.4f)] public float maximumPrediction=.22f;
         [Range(.05f, .35f)] public float collisionRadius = .16f;
         [Range(.01f, .2f)] public float collisionPadding = .07f;
-        [Range(.05f, .6f)] public float collisionRecoveryTime = .18f;
+        [Range(.05f, .6f)] public float collisionRecoveryTime = .36f;
+        [Range(.02f,.2f)] public float collisionEntrySmoothTime=.065f;
+        [Range(0f,.3f)] public float collisionHoldTime=.16f;
+        [Range(0f,.25f)] public float collisionAnticipationRadius=.12f;
         [Range(62f, 90f)] public float nearWallFieldOfView = 78f;
         public LayerMask collisionLayers = ~0;
         [Tooltip("Optional visual/actor root excluded from camera collision queries.")]
@@ -33,10 +40,10 @@ namespace MidnightMusicRoom
         public bool CollisionCompressed { get; private set; }
 
         readonly RaycastHit[] collisionHits = new RaycastHit[32];
-        Vector3 followedGround, followVelocity;
+        Vector3 followedGround, followVelocity,previousGround,filteredGroundVelocity;
         Quaternion currentYaw = Quaternion.identity, turnFrom, turnTo;
         float localClock, turnStarted, turnDuration = .45f;
-        float armLength, armVelocity, lensVelocity;
+        float armFraction=1,armVelocity,heldFraction=1,collisionHoldUntil=-1;
         bool initialized;
 
         public void Initialize(Transform groundTarget, float cellSize = 1.2f)
@@ -99,10 +106,10 @@ namespace MidnightMusicRoom
             Paused = false;
             localClock = 0;
             followVelocity = Vector3.zero;
-            armVelocity = lensVelocity = 0;
-            if (GroundTarget != null) followedGround = GroundTarget.position;
+            filteredGroundVelocity=Vector3.zero;
+            armVelocity = 0;armFraction=heldFraction=1;collisionHoldUntil=-1;
+            if (GroundTarget != null) followedGround = previousGround = GroundTarget.position;
             SetFacing(facing, true);
-            armLength = Mathf.Sqrt(distance * distance + (height - 1f) * (height - 1f));
             ApplyPose(0, true);
         }
 
@@ -130,15 +137,36 @@ namespace MidnightMusicRoom
         void ApplyPose(float delta, bool snap)
         {
             if (OutputCamera == null || GroundTarget == null) return;
-            followedGround = snap ? GroundTarget.position : Vector3.SmoothDamp(followedGround,
-                GroundTarget.position, ref followVelocity, Mathf.Max(.01f, positionSmoothTime), Mathf.Infinity, delta);
-            // A ground-only anchor also protects the view if a visual jump changes the body height.
-            followedGround.y = GroundTarget.position.y;
+            Vector3 ground=GroundTarget.position;
+            Vector3 lead=Vector3.zero;
+            if(snap)
+            {
+                followedGround=previousGround=ground;filteredGroundVelocity=followVelocity=Vector3.zero;
+            }
+            else if(delta>.00001f)
+            {
+                Vector3 velocity=(ground-previousGround)/delta;velocity.y=0;
+                velocity=Vector3.ClampMagnitude(velocity,7f);
+                filteredGroundVelocity=Vector3.Lerp(filteredGroundVelocity,velocity,
+                    1f-Mathf.Exp(-delta/Mathf.Max(.02f,predictionSmoothTime)));
+                lead=Vector3.ClampMagnitude(filteredGroundVelocity*motionPredictionTime,maximumPrediction);
+                Vector3 target=ground+lead;
+                // Modest prediction compensates smoothing lag without tracking jump animation.
+                // Extra catch-up is gradual: no hard framing clamp or large dead zone.
+                float error=Vector3.ProjectOnPlane(ground-followedGround,Vector3.up).magnitude;
+                float catchup=Mathf.Lerp(1f,.72f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,.8f,error)));
+                Vector3 heading=currentYaw*Vector3.forward;
+                float sx=Mathf.Lerp(lateralSmoothTime,positionSmoothTime,Mathf.Abs(heading.x))*catchup;
+                float sz=Mathf.Lerp(lateralSmoothTime,positionSmoothTime,Mathf.Abs(heading.z))*catchup;
+                followedGround.x=Mathf.SmoothDamp(followedGround.x,target.x,ref followVelocity.x,Mathf.Max(.01f,sx),Mathf.Infinity,delta);
+                followedGround.z=Mathf.SmoothDamp(followedGround.z,target.z,ref followVelocity.z,Mathf.Max(.01f,sz),Mathf.Infinity,delta);
+            }
+            previousGround=ground;followedGround.y=ground.y;
             transform.SetPositionAndRotation(followedGround, Quaternion.identity);
             if (IsTurning)
             {
                 float progress = Mathf.Clamp01((localClock - turnStarted) / turnDuration);
-                float smooth = progress * progress * (3f - 2f * progress);
+                float smooth = progress*progress*progress*(progress*(progress*6f-15f)+10f);
                 currentYaw = Quaternion.Slerp(turnFrom, turnTo, smooth);
                 if (progress >= 1f) { currentYaw = turnTo; IsTurning = false; }
             }
@@ -146,37 +174,54 @@ namespace MidnightMusicRoom
 
             Vector3 forward = currentYaw * Vector3.forward;
             Vector3 desired = followedGround - forward * distance + Vector3.up * height;
-            // Cast from the girl's chest, not the forward-biased aiming point. Low classroom props
-            // should not overlap the cast origin, and the girl's own sight line must stay clear.
-            Vector3 origin = followedGround + Vector3.up;
+            // Keep the boom horizontal at camera height. Shrinking a chest-to-camera diagonal
+            // also dropped the camera into the girl's back at a wall and cut her feet offscreen.
+            // The real ground pivot (not the delayed one) keeps the cast origin out of walls.
+            Vector3 origin = ground + Vector3.up*height;
             Vector3 arm = desired - origin;
             float maximum = arm.magnitude;
             Vector3 armDirection = maximum > .001f ? arm / maximum : -forward;
-            float allowed = FindAllowedDistance(origin, armDirection, maximum);
-            CollisionCompressed = allowed < maximum - .025f;
-            // Immediate inward response never interpolates through a wall; outward recovery is damped.
-            if (snap || allowed < armLength) { armLength = allowed; armVelocity = 0; }
-            else armLength = Mathf.SmoothDamp(armLength, allowed, ref armVelocity,
-                Mathf.Max(.05f, collisionRecoveryTime), Mathf.Infinity, delta);
-            armLength = Mathf.Clamp(armLength, .025f, maximum);
-            Vector3 position = origin + armDirection * armLength;
-            CurrentDistance = Vector3.ProjectOnPlane(position - followedGround, Vector3.up).magnitude;
+            float hardAllowed=FindAllowedDistance(origin,armDirection,maximum,collisionRadius);
+            float softAllowed=FindAllowedDistance(origin,armDirection,maximum,collisionRadius+collisionAnticipationRadius);
+            if(lead.sqrMagnitude>.00001f)
+                softAllowed=Mathf.Min(softAllowed,FindAllowedDistance(origin+lead,armDirection,maximum,collisionRadius+collisionAnticipationRadius));
+            float hardFraction=maximum>.001f?Mathf.Clamp01(hardAllowed/maximum):1;
+            float softFraction=maximum>.001f?Mathf.Clamp01(softAllowed/maximum):1;
+            if(softFraction<.995f&&softFraction<heldFraction-.002f)
+            {
+                heldFraction=softFraction;
+                collisionHoldUntil=localClock+collisionHoldTime;
+            }
+            if(localClock>=collisionHoldUntil)heldFraction=softFraction;
+            float targetFraction=localClock<collisionHoldUntil?Mathf.Min(softFraction,heldFraction):softFraction;
+            float smoothTime=targetFraction<armFraction?collisionEntrySmoothTime:collisionRecoveryTime;
+            if(snap)armFraction=targetFraction;
+            else armFraction=Mathf.SmoothDamp(armFraction,targetFraction,ref armVelocity,
+                Mathf.Max(.02f,smoothTime),Mathf.Infinity,delta);
+            // The soft probe starts easing early. The smaller hard probe remains an immediate
+            // final safety constraint; smooth motion never takes priority over not crossing a wall.
+            if(armFraction>hardFraction){armFraction=hardFraction;armVelocity=0;}
+            armFraction=Mathf.Clamp01(armFraction);
+            if(armFraction>.9995f&&targetFraction>=1){armFraction=1;armVelocity=0;}
+            Vector3 position=origin+armDirection*(maximum*armFraction);
+            CurrentDistance=Vector3.ProjectOnPlane(position-ground,Vector3.up).magnitude;
+            CollisionCompressed=armFraction<.995f||hardFraction<.995f;
 
-            float compression = 1f - Mathf.Clamp01((CurrentDistance - .9f) / Mathf.Max(.1f, distance - .9f));
-            float targetLens = Mathf.Lerp(fieldOfView, Mathf.Max(fieldOfView, nearWallFieldOfView), compression);
-            OutputCamera.fieldOfView = snap ? targetLens : Mathf.SmoothDamp(OutputCamera.fieldOfView,
-                targetLens, ref lensVelocity, .12f, Mathf.Infinity, delta);
-            float framedHeight = Mathf.Lerp(lookHeight, Mathf.Min(lookHeight, .12f), compression);
-            Vector3 aim = followedGround + forward * lookAhead + Vector3.up * framedHeight;
+            // Preserve lens and aim height. In a tight space, reduce the forward bias and center
+            // the girl instead of pointing past her feet while the camera is close overhead.
+            OutputCamera.fieldOfView=fieldOfView;
+            float openSpace=Mathf.SmoothStep(0,1,armFraction);
+            Vector3 framedGround=Vector3.Lerp(ground,followedGround,openSpace);
+            Vector3 aim = framedGround + forward*(lookAhead*Mathf.Lerp(.15f,1,openSpace)) + Vector3.up * lookHeight;
             Vector3 view = aim - position;
             OutputCamera.transform.SetPositionAndRotation(position,
                 view.sqrMagnitude > .001f ? Quaternion.LookRotation(view, Vector3.up) : currentYaw);
         }
 
-        float FindAllowedDistance(Vector3 origin, Vector3 direction, float maximum)
+        float FindAllowedDistance(Vector3 origin, Vector3 direction, float maximum,float radius)
         {
             float allowed = maximum;
-            int count = Physics.SphereCastNonAlloc(origin, collisionRadius, direction, collisionHits,
+            int count = Physics.SphereCastNonAlloc(origin, radius, direction, collisionHits,
                 maximum, collisionLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {

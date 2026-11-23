@@ -104,9 +104,9 @@ internal static class RearFollowTests
         Beat(sim,beat++,PlayerCommand.East);
         Check(sim.PlayerCell==new Cell(3,10)&&sim.TurnCount==before,"Safety failed to stop next-beat movement");
         Act(sim,ref beat,PlayerCommand.East);Act(sim,ref beat,PlayerCommand.South);
-        Check(sim.PlayerCell==new Cell(4,9)&&sim.RouteFacing==new Cell(0,1)&&sim.IsTurnSafe,"Reverse zone did not restore north safely");
+        Check(sim.PlayerCell==new Cell(4,9)&&sim.RouteFacing==new Cell(1,0)&&!sim.IsTurnSafe,"Doorway side-step reversed the view inside the hysteresis band");
         Act(sim,ref beat,PlayerCommand.North);
-        Check(sim.RouteFacing==new Cell(1,0)&&sim.IsTurnSafe,"Returning from an off-route tile lost zone turn");
+        Check(sim.RouteFacing==new Cell(1,0)&&!sim.IsTurnSafe,"Returning within the doorway band triggered another turn");
         sim.Reset();Check(sim.TurnCount==0&&sim.PlayerCell==sim.Level.Start&&!sim.IsTurnSafe,"Free reset retained turn state");
     }
     private static void ZoneGatesAndPursuit()

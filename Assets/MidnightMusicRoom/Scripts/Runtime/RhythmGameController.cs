@@ -83,6 +83,10 @@ namespace MidnightMusicRoom
                 RearFollowRig=new GameObject("CameraRig_RearFollow_Independent").AddComponent<RearFollowCameraRig>();
                 RearFollowRig.distance=cameraProfile.rearDistance;RearFollowRig.height=cameraProfile.rearHeight;
                 RearFollowRig.lookAhead=cameraProfile.rearLookAhead;RearFollowRig.lookHeight=cameraProfile.rearLookHeight;
+                RearFollowRig.positionSmoothTime=cameraProfile.rearPositionSmoothTime;
+                RearFollowRig.lateralSmoothTime=cameraProfile.rearLateralSmoothTime;
+                RearFollowRig.motionPredictionTime=cameraProfile.rearMotionPredictionTime;
+                RearFollowRig.collisionRecoveryTime=cameraProfile.rearCollisionRecoveryTime;
                 RearFollowRig.fieldOfView=cameraProfile.rearFieldOfView;RearFollowRig.Initialize(GroundAnchor,cellSize);
                 viewFacing=Simulation.RouteFacing;RearFollowRig.ResetView(viewFacing);
             }
@@ -317,7 +321,7 @@ namespace MidnightMusicRoom
                             int delta=Simulation.GuidedRoute.IndexOf(e.To)-Simulation.GuidedRoute.IndexOf(e.From);
                             if(delta>0)TutorialForwardComplete=true;else TutorialBackwardComplete=true;
                         }
-                        if(viewFacing!=Simulation.RouteFacing){viewFacing=Simulation.RouteFacing;turnAt=Time.unscaledTime+duration;}
+                        if(viewFacing!=Simulation.RouteFacing){viewFacing=Simulation.RouteFacing;turnAt=Time.unscaledTime+duration*(rearFollowMode ? .55f : 1f);}
                     }
                     player.Move(World(e.To),duration,.24f); Face(player,rearFollowMode?Simulation.RouteFacing:Simulation.Facing);SetFeedback("踩拍");break;
                 case SimulationEventKind.PlayerAttacked:
@@ -356,7 +360,14 @@ namespace MidnightMusicRoom
             if(rearFollowMode&&Time.unscaledTime-player.attackStart>.36f)Face(player,Simulation.RouteFacing);
             if(UsesStagedCamera&&turnAt>=0&&Time.unscaledTime>=turnAt)
             {
-                float seconds=Mathf.Min(.45f,(float)musicTrack.Interval(Mathf.Max(0,Clock.CurrentBeat))*.72f);
+                float seconds=rearFollowMode?Mathf.Min(cameraProfile.rearTurnDuration,(float)musicTrack.Interval(Mathf.Max(0,Clock.CurrentBeat))*1.1f):Mathf.Min(.45f,(float)musicTrack.Interval(Mathf.Max(0,Clock.CurrentBeat))*.72f);
+                if(rearFollowMode)
+                {
+                    // Finish before the next actionable beat's EARLY input window, including
+                    // late corner inputs, variable beat maps and the frame that starts the turn.
+                    double deadline=musicTrack.BeatTime(Simulation.TurnSafeThroughBeat+5)-musicTrack.timingWindowSeconds;
+                    seconds=Mathf.Min(seconds,Mathf.Max(.05f,(float)(deadline-Clock.AudioElapsed)-.05f));
+                }
                 if(rearFollowMode)RearFollowRig.SetFacing(viewFacing,false,seconds);else FirstPersonRig.SetFacing(viewFacing,false,seconds);
                 turnAt=-1;
             }
@@ -401,7 +412,7 @@ namespace MidnightMusicRoom
         }
         string FirstPersonGoal()
         {
-            if(Simulation.IsTurnSafe||turnAt>=0||IsViewTurning)return "安全转向\n<size=19>落地后自动对齐，音乐继续</size>";
+            if(Simulation.IsTurnSafe||turnAt>=0||IsViewTurning)return "安全转向\n<size=19>转角自动对齐，音乐继续</size>";
             if(Simulation.ObservationBeatsRemaining>0)return "先看清布偶\n<size=19>安全观察 "+Simulation.ObservationBeatsRemaining+" 拍</size>";
             foreach(var e in Simulation.Enemies)
                 if(e.IsAlive&&e.Phase==EnemyPhase.Telegraph)
