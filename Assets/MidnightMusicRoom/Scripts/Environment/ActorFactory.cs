@@ -42,6 +42,13 @@ namespace MidnightMusicRoom
             return root;
         }
 
+        public static Transform CreatePuppetTroupe(Transform parent, int design)
+        {
+            string[] names = { "EN01_CymbalAttendant", "EN02_SnareDeacon", "EN03_FinaleConductor" };
+            var prefab = Resources.Load<GameObject>("Enemies/PuppetTroupe/" + names[Mathf.Clamp(design, 0, 2)]);
+            return prefab != null ? Object.Instantiate(prefab, parent, false).transform : CreateDoll(parent, false);
+        }
+
         public static Transform CreateDoll(Transform parent, bool sweeper)
         {
             var root = new GameObject(sweeper ? "SweeperVisual_Placeholder" : "DollVisual_Placeholder").transform;

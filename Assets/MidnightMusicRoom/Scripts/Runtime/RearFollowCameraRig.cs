@@ -8,7 +8,7 @@ namespace MidnightMusicRoom
     /// Ground-anchored RPG follow view. The room heading is explicit and independent of the girl's
     /// attack or sidestep facing. Body animation supplies action feedback, so the camera does not bob.
     /// </summary>
-    public sealed class RearFollowCameraRig : MonoBehaviour
+    public sealed partial class RearFollowCameraRig : MonoBehaviour
     {
         [Min(.8f)] public float distance = 3.5f;
         [Min(.6f)] public float height = 1.9f;
@@ -30,6 +30,7 @@ namespace MidnightMusicRoom
         public LayerMask collisionLayers = ~0;
         [Tooltip("Optional visual/actor root excluded from camera collision queries.")]
         public Transform ignoredRoot;
+        [System.NonSerialized] public BossGroundImpactPresentation impactFeedback;
 
         public Camera OutputCamera { get; private set; }
         public Transform GroundTarget { get; private set; }
@@ -114,6 +115,7 @@ namespace MidnightMusicRoom
 
         public void ResetView(Cell facing)
         {
+            scriptedCameraPriority=false;ResetLaserView();ResetRoutePresentation();
             Paused = false;
             orbitMode=false;
             localClock = 0;
@@ -228,6 +230,20 @@ namespace MidnightMusicRoom
             // visual to avoid filling the screen with the inside of her hair or torso.
             OutputCamera.fieldOfView=fieldOfView;
             Quaternion viewRotation=currentYaw*Quaternion.Euler(pitch,0,0);
+            if(impactFeedback!=null)
+            {
+                var localOffset=Vector3.ClampMagnitude(impactFeedback.CameraLocalPositionOffset,Mathf.Max(0,collisionPadding*.45f));
+                var worldOffset=viewRotation*localOffset;float len=worldOffset.magnitude;
+                if(len>.000001f)
+                {
+                    float allowed=len;int count=Physics.SphereCastNonAlloc(position,collisionRadius,worldOffset/len,collisionHits,len,collisionLayers,QueryTriggerInteraction.Ignore);
+                    for(int i=0;i<count;i++){var hit=collisionHits[i];if(hit.collider==null||hit.collider.transform.IsChildOf(transform)||(ignoredRoot!=null&&hit.collider.transform.IsChildOf(ignoredRoot)))continue;allowed=Mathf.Min(allowed,Mathf.Max(0,hit.distance-.003f));}
+                    position+=worldOffset/len*allowed;
+                }
+                viewRotation*=Quaternion.Euler(impactFeedback.CameraLocalEulerOffset);
+            }
+            ApplyLaserCorridorPose(ref position,ref viewRotation,delta,snap);
+            ApplyRoutePresentation(ref position,ref viewRotation,delta,snap);
             OutputCamera.transform.SetPositionAndRotation(position,viewRotation);
         }
 

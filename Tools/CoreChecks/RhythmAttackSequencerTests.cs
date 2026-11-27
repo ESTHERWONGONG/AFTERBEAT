@@ -9,7 +9,8 @@ public static class RhythmAttackSequencerTests
     static void Check(bool value, string label) { assertions++; if (!value) throw new Exception(label); }
     static void Near(double actual, double expected, string label) { Check(Math.Abs(actual - expected) < 1e-7, label + ": " + actual); }
     static int Count(IReadOnlyList<RhythmAttackEvent> events, RhythmAttackEventKind kind) => events.Count(e => e.Kind == kind);
-    static RhythmAttackSequencer New() => new RhythmAttackSequencer(i => i * .6);
+    // Most existing scheduling cases use the legacy short recovery explicitly.
+    static RhythmAttackSequencer New() => new RhythmAttackSequencer(i => i * .6) { HeavyRecoveryBeats=.25 };
     static void Throws(Action action, string label)
     {
         try { action(); } catch (ArgumentException) { assertions++; return; }
@@ -22,6 +23,7 @@ public static class RhythmAttackSequencerTests
         OffbeatAndSingleContact();
         LateGraceBoundary();
         HeavyAndRecovery();
+        FlyingKickRecoveryPreservesContactAndBuffer();
         SingleBufferRetainsOriginalInput();
         OffbeatLLL();
         OffbeatLLH();
@@ -35,7 +37,8 @@ public static class RhythmAttackSequencerTests
         InputAndTimelineValidation();
         NoNearestBeatGlobalLock();
         FastTempoDoesNotDoubleContact();
-        return "PASS: 16 rhythm action scheduler groups; " + assertions + " assertions.";
+        MinimumWindupPreservesAnimation();
+        return "PASS: 18 rhythm action scheduler groups; " + assertions + " assertions.";
     }
 
     static void OffbeatAndSingleContact()
@@ -72,6 +75,25 @@ public static class RhythmAttackSequencerTests
         Near(s.RecoveryProgress, 0, "Recovery begins");
         s.Tick(1.275); Near(s.RecoveryProgress, .5, "Recovery normalized");
         Check(s.Active.Kind == RhythmAttackKind.Heavy && s.Active.SequenceStep == 1 && !s.Active.Finisher, "Standalone heavy not finisher");
+    }
+    static void FlyingKickRecoveryPreservesContactAndBuffer()
+    {
+        var s = new RhythmAttackSequencer(i => i*.6);
+        s.Request(RhythmAttackKind.Heavy,.25);
+        Near(s.Active.ContactSongTime,1.2,"Flying kick retains the two-beat contact");
+        Near(s.Active.EndSongTime,2.1,"Flying kick has 1.5 beats to land");
+        Check(Count(s.Tick(1.2),RhythmAttackEventKind.Contact)==1,"Flying kick contact exactly once");
+        var queued=s.Request(RhythmAttackKind.Light,1.4);
+        Check(queued.Accepted&&queued.Buffered,"Light can queue during flight recovery");
+        Check(s.Tick(2.099).Count==0&&s.Active.Kind==RhythmAttackKind.Heavy,"Heavy cannot finish before landing duration");
+        var events=s.Tick(2.1);
+        Check(events.Select(e=>e.Kind).SequenceEqual(new[]{RhythmAttackEventKind.Finished,RhythmAttackEventKind.Started}),"Buffered light starts after complete flight recovery");
+        Near(s.Active.StartSongTime,2.1,"Buffered light starts on landing completion");
+        Near(s.Active.ContactSongTime,2.4,"Next light still contacts on beat");
+        Near(s.Active.EndSongTime,2.55,"Light retains quarter-beat recovery");
+        var invalid=new RhythmAttackSequencer(i=>i*.6){HeavyRecoveryBeats=0};bool rejected=false;
+        try{invalid.Request(RhythmAttackKind.Heavy,.25);}catch(InvalidOperationException){rejected=true;}
+        Check(rejected,"Nonpositive heavy recovery is rejected");
     }
     static void SingleBufferRetainsOriginalInput()
     {
@@ -161,7 +183,7 @@ public static class RhythmAttackSequencerTests
         var s = new RhythmAttackSequencer(timeline, 2); s.Request(RhythmAttackKind.Light, .3);
         Near(s.Active.ContactSongTime, 1.35, "First allowed beat and offset"); Near(s.Active.EndSongTime, 1.55, "Variable recovery interval");
         s.Request(RhythmAttackKind.Heavy, 1.5); s.Tick(1.55);
-        Near(s.Active.ContactSongTime, 2.55, "Heavy uses beat provider, not assumed BPM"); Near(s.Active.EndSongTime, 2.65, "Post-contact variable interval");
+        Near(s.Active.ContactSongTime, 2.55, "Heavy uses beat provider, not assumed BPM"); Near(s.Active.EndSongTime, 3.15, "Heavy recovery uses the post-contact variable interval");
         Near(s.Active.InputErrorSeconds, .15, "Original variable timeline rating");
     }
     static void InputAndTimelineValidation()
@@ -188,5 +210,20 @@ public static class RhythmAttackSequencerTests
         s.Request(RhythmAttackKind.Light, .051); s.Tick(.25);
         Near(s.Active.ContactSongTime, .4, "Third contact has own beat");
         Check(s.Active.Finisher && Count(first.Events, RhythmAttackEventKind.Contact) == 1, "Fast tempo phrase");
+    }
+    static void MinimumWindupPreservesAnimation()
+    {
+        var s=New();s.MinimumWindupSeconds=.12;
+        var r=s.Request(RhythmAttackKind.Light,.03);
+        Check(Count(r.Events,RhythmAttackEventKind.Contact)==0,"On-beat light keeps a visible windup");
+        Check(s.Active.OnBeat&&s.Active.Perfect,"Input accuracy survives future contact scheduling");
+        Near(s.Active.ContactSongTime,.6,"On-beat first light contacts next beat");
+        var early=New();early.MinimumWindupSeconds=.12;early.Request(RhythmAttackKind.Light,.55);
+        Near(early.Active.ContactSongTime,1.2,"Very short pre-beat input does not snap to contact pose");
+        Check(early.Active.Perfect,"Early input retains its accuracy rating");
+        var fast=new RhythmAttackSequencer(i=>i*.2){MinimumWindupSeconds=.12};
+        fast.Request(RhythmAttackKind.Light,.19);
+        Near(fast.Active.ContactSongTime,.4,"Minimum windup works at a faster tempo");
+        Check(Count(fast.Tick(.4),RhythmAttackEventKind.Contact)==1,"Deferred contact is emitted once");
     }
 }

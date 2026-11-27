@@ -27,12 +27,19 @@ namespace MidnightMusicRoom.Core
         public bool Dead { get { return Health <= 0; } }
         public int ComboStep { get; private set; }
         public int BestChain { get; private set; }
+        public int CurrentChain => chain;
+        public void ExpireChain(double musicalBeat)
+        {
+            if(lastOnBeatHitBeat >= 0 && musicalBeat > lastOnBeatHitBeat + 4.0) chain = 0;
+        }
         public int OnBeatHits { get; private set; }
         public int TotalHits { get; private set; }
         public double OnBeatWindow { get; private set; }
         public double PerfectWindow { get; private set; }
 
         private int lastAttackBeat, lastOnBeatHitBeat, chain;
+        int lastSequencedContactBeat = -1;
+        int beatHitBaseBeat=-1;bool beatHitBaseLanded,beatHitBaseClosed;
 
         public FreeCombatRules(double onBeatWindow = .12, double perfectWindow = .06)
         {
@@ -81,20 +88,65 @@ namespace MidnightMusicRoom.Core
         }
 
         /// <summary>Records a sequenced action at its musical contact, independent of input gating.</summary>
-        public AttackOutcome ResolveSequencedAttack(int sequenceStep,bool heavy,bool onBeat,bool perfect,bool hit,bool finisher)
+        public AttackOutcome ResolveSequencedAttack(int sequenceStep,bool heavy,bool onBeat,bool perfect,bool hit,bool finisher,int contactBeat = -1)
         {
-            if(Won||Dead||sequenceStep<1||sequenceStep>3)
+            if(Won||Dead||sequenceStep<1||sequenceStep>3||
+                (contactBeat>=0&&contactBeat<=lastSequencedContactBeat))
                 return new AttackOutcome(false,false,false,false,false,0,ComboStep);
+            if(contactBeat>=0)lastSequencedContactBeat=contactBeat;
             ComboStep=sequenceStep;
             int damage=0;
             if(hit)
             {
                 TotalHits++;damage=(heavy?3:1)+(onBeat?1:0)+(finisher?1:0);
-                if(onBeat){OnBeatHits++;chain++;BestChain=Math.Max(BestChain,chain);}else chain=0;
+                if(onBeat){ExpireChain(contactBeat);lastOnBeatHitBeat=contactBeat;OnBeatHits++;chain++;BestChain=Math.Max(BestChain,chain);}else chain=0;
             }
             else chain=0;
             return new AttackOutcome(true,hit,onBeat,perfect,hit&&finisher,damage,ComboStep);
         }
+
+        /// <summary>The already-judged response uses the same scoring and one-contact-per-beat ledger.
+        /// No timing is judged again and no synthetic normal attack plan is created.</summary>
+        public AttackOutcome ResolveBeatHit(int contactBeat, bool hit, bool perfect)
+        {
+            if(Won||Dead||contactBeat<0||contactBeat<=lastSequencedContactBeat)
+                return new AttackOutcome(false,false,false,false,false,0,ComboStep);
+            lastSequencedContactBeat=contactBeat;
+            if(!hit){chain=0;return new AttackOutcome(true,false,true,perfect,false,0,ComboStep);}
+            ExpireChain(contactBeat);lastOnBeatHitBeat=contactBeat;
+            ComboStep=4;TotalHits++;OnBeatHits++;chain++;BestChain=Math.Max(BestChain,chain);
+            return new AttackOutcome(true,true,true,perfect,true,3,ComboStep);
+        }
+
+        // A combo-ending physical strike is one contact. Timing may upgrade that same
+        // contact later within the input grace; it must not count another physical hit.
+        public AttackOutcome ResolveBeatHitBase(int contactBeat,bool hit)
+        {
+            if(Won||Dead||contactBeat<0||contactBeat<=lastSequencedContactBeat)
+                return new AttackOutcome(false,false,false,false,false,0,ComboStep);
+            lastSequencedContactBeat=beatHitBaseBeat=contactBeat;
+            beatHitBaseLanded=hit;beatHitBaseClosed=false;ComboStep=4;
+            if(hit)TotalHits++;else chain=0;
+            return new AttackOutcome(true,hit,false,false,false,hit?1:0,ComboStep);
+        }
+
+        public AttackOutcome UpgradeBeatHit(int contactBeat,bool hit,bool perfect)
+        {
+            if(Won||Dead||contactBeat<0||contactBeat!=beatHitBaseBeat||contactBeat!=lastSequencedContactBeat||beatHitBaseClosed)
+                return new AttackOutcome(false,false,false,false,false,0,ComboStep);
+            beatHitBaseClosed=true;
+            if(!hit||!beatHitBaseLanded){chain=0;return new AttackOutcome(true,false,true,perfect,false,0,ComboStep);}
+            ExpireChain(contactBeat);lastOnBeatHitBeat=contactBeat;
+            ComboStep=4;OnBeatHits++;chain++;BestChain=Math.Max(BestChain,chain);
+            return new AttackOutcome(true,true,true,perfect,true,2,ComboStep);
+        }
+
+        public void CloseBeatHitResponse(int contactBeat)
+        {
+            if(contactBeat>=0&&contactBeat==beatHitBaseBeat&&contactBeat==lastSequencedContactBeat&&!beatHitBaseClosed){beatHitBaseClosed=true;chain=0;}
+        }
+
+        public void BreakCombo() { ClearChain(); }
 
         public void Hurt(int damage)
         {
@@ -114,7 +166,8 @@ namespace MidnightMusicRoom.Core
             Health = MaxHealth;
             Won = false;
             BestChain = OnBeatHits = TotalHits = 0;
-            lastAttackBeat = -1;
+            lastAttackBeat = lastSequencedContactBeat = beatHitBaseBeat = -1;
+            beatHitBaseLanded=beatHitBaseClosed=false;
             ClearChain();
         }
 

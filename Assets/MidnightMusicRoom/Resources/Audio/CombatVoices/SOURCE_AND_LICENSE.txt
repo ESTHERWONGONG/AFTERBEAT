@@ -1,0 +1,16 @@
+Combat voice recordings — CC0 1.0
+
+Player grunts: AuraVoice (uploaded by Nocturnal_Vanguard)
+https://opengameart.org/content/female-hurt-grunts-groans
+Original: female_hurt_grunts_groans_1.ogg
+
+Puppet grunts: EZduzziteh
+https://opengameart.org/content/hurt-sound-effects
+Original: hurt_01.mp3 through hurt_06.mp3
+
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Both original asset pages identify CC0. Copies of page HTML, original audio, source URLs and SHA256 are retained in work/voices-v20.
+
+Edits: individual nonverbal player segments selected using silence boundaries; all mono 48 kHz / 16-bit PCM, peak normalized to -3 dBFS, 4 ms in / 12 ms out fades. Puppet recordings remain complete. Playback pitch varies mildly by actor size and strike weight.
+These are actual recorded vocalizations, not generated impact noises.
+Selection was based on duration/level data; no claim of a human listening review.

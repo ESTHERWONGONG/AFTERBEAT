@@ -1,34 +1,102 @@
 using UnityEngine;
+using MidnightMusicRoom.Core;
 namespace MidnightMusicRoom
 {
     public class RhythmAudio : MonoBehaviour
     {
         public AudioSource Music { get; private set; }
+        public AudioSource CountIn { get; private set; }
+        public AudioSource LoopMusic { get; private set; }
+        public float CombatMix => (float)blend.Value;
+        public int LastMusicTransitionBeat => blend.LastTransitionBeat;
+        public int PendingMusicTransitionBeat => blend.PendingBeat;
+        public bool RequestedCombatMix => requestedCombat;
         AudioSource effects;
         AudioSource wallKnock;
-        AudioClip hit,jump,success,fail;
+        AudioClip hit,jump,success,fail,warning,onBeatAccent,perfectAccent,countIn,chargeLocked;
+        AudioLowPassFilter musicFilter, loopFilter;
+        readonly BeatMusicBlend blend=new BeatMusicBlend();
+        BeatClock clock;
+        bool requestedCombat;
+        float musicGain;
         AudioClip placeholder;
         float placeholderBpm;
         double scheduledStart,remainingLead;
         bool pausedBeforeStart;
+        double scheduledLoopStart, remainingLoopLead;
+        bool loopArmed, pausedBeforeLoop;
         public float SfxGain=.45f;
         public void Initialize()
         {
-            Music=gameObject.AddComponent<AudioSource>(); Music.playOnAwake=false;
+            var musicObject=new GameObject("BGM_SharedBeat");musicObject.transform.SetParent(transform,false);
+            Music=musicObject.AddComponent<AudioSource>(); Music.playOnAwake=false;
+            var continuation=new GameObject("BGM_BarAlignedContinuation"); continuation.transform.SetParent(transform,false);
+            LoopMusic=continuation.AddComponent<AudioSource>(); LoopMusic.playOnAwake=false; LoopMusic.loop=true;
             effects=gameObject.AddComponent<AudioSource>(); effects.playOnAwake=false;
-            hit=Tone("Mallet",.13f,180,65);
+            CountIn=gameObject.AddComponent<AudioSource>();CountIn.playOnAwake=false;
+            hit=RhythmContactTones.DryWood();
             jump=Tone("Jump",.16f,380,760);
-            success=Tone("Success",.5f,523,1046);
-            fail=Tone("Fail",.4f,220,65);
+            success=Tone("Success_D",.5f,587.33f,1174.66f);
+            fail=Tone("Fail_D",.4f,220,73.416f);
+            chargeLocked=Tone("HeavyCharge_Locked_Short",.11f,293.665f,220f);
+            warning=Tone("Doll_WoodWarning_D",.11f,1174.66f,293.665f);
+            onBeatAccent=RhythmContactTones.Bell(false);
+            perfectAccent=RhythmContactTones.Bell(true);
+        }
+        public void BindBeatClock(BeatClock sharedClock)
+        {
+            clock=sharedClock;
+            if(musicFilter==null)musicFilter=Music.gameObject.AddComponent<AudioLowPassFilter>();
+            if(loopFilter==null)loopFilter=LoopMusic.gameObject.AddComponent<AudioLowPassFilter>();
+        }
+        public void RequestCombatMix(bool combat){requestedCombat=combat;}
+        void LateUpdate()
+        {
+            if(clock==null||!clock.IsRunning||clock.Paused||Music==null)return;
+            // BeatClock finishes all beat callbacks before publishing Phase. Read it in LateUpdate.
+            double position=clock.CurrentBeat<0?-1:clock.CurrentBeat+clock.Phase;
+            blend.Request(requestedCombat,position);
+            ApplyMix();
+        }
+        void ApplyMix()
+        {
+            Music.volume=musicGain*(clock==null?1:Mathf.Lerp(.72f,1,CombatMix));
+            if(musicFilter!=null)musicFilter.cutoffFrequency=Mathf.Lerp(4800,18000,CombatMix);
+            LoopMusic.volume=Music.volume;
+            if(loopFilter!=null)loopFilter.cutoffFrequency=Mathf.Lerp(4800,18000,CombatMix);
         }
         public void StartTrack(MusicTrack track,double origin)
         {
+            // A restarted concert must not retain paused one-shot tails from the previous run.
+            if (effects != null) effects.Stop();
+            if (wallKnock != null) wallKnock.Stop();
             Music.Stop();
+            CountIn.Stop();
+            LoopMusic.Stop();
+            pausedBeforeStart=pausedBeforeLoop=false;
+            loopArmed=false;
             PrepareTrack(track);
             Music.clip=track.clip!=null?track.clip:placeholder;
-            Music.loop=track.clip==null;
-            Music.volume=track.musicGain;
+            Music.loop=track.clip==null || track.loop;
+            Music.timeSamples=0;
+            LoopMusic.clip=track.loopClip;
+            musicGain=track.musicGain;requestedCombat=false;blend.Reset();ApplyMix();
             Music.PlayScheduled(origin);
+            if (track.loopClip != null)
+            {
+                // Preserve the entire source, including its quiet opening and natural decay.
+                // The established loop arrives on a future downbeat while that final tail rings out.
+                scheduledLoopStart=origin+track.BeatTime(track.loopEntryBeat)-track.loopFirstBeatOffsetSeconds;
+                LoopMusic.timeSamples=0;
+                LoopMusic.PlayScheduled(scheduledLoopStart);
+                loopArmed=true;
+            }
+            if(clock!=null)
+            {
+                if(countIn!=null)Destroy(countIn);
+                countIn=MakeCountIn(track);CountIn.clip=countIn;CountIn.volume=SfxGain*.5f;
+                CountIn.PlayScheduled(origin);
+            }
             scheduledStart=origin;
         }
         public void PrepareTrack(MusicTrack track)
@@ -38,16 +106,49 @@ namespace MidnightMusicRoom
         }
         public void Pause(bool paused)
         {
+            // Pause existing transient voices. UnPause does not start a source that never played.
+            if (effects != null) { if (paused) effects.Pause(); else effects.UnPause(); }
+            if (wallKnock != null) { if (paused) wallKnock.Pause(); else wallKnock.UnPause(); }
             if(paused)
             {
-                remainingLead=scheduledStart-AudioSettings.dspTime;pausedBeforeStart=remainingLead>0;
-                if(pausedBeforeStart)Music.Stop();else Music.Pause();
+                remainingLead=scheduledStart-AudioSettings.dspTime; pausedBeforeStart=remainingLead>0;
+                if(pausedBeforeStart){Music.Stop();CountIn.Stop();}else{Music.Pause();CountIn.Pause();}
+                if(loopArmed)
+                {
+                    remainingLoopLead=scheduledLoopStart-AudioSettings.dspTime;
+                    pausedBeforeLoop=remainingLoopLead>0;
+                    if(pausedBeforeLoop)LoopMusic.Stop();else LoopMusic.Pause();
+                }
+                return;
             }
-            else if(pausedBeforeStart){scheduledStart=AudioSettings.dspTime+remainingLead;Music.PlayScheduled(scheduledStart);pausedBeforeStart=false;}
-            else Music.UnPause();
+            if(pausedBeforeStart)
+            {
+                scheduledStart=AudioSettings.dspTime+remainingLead;
+                Music.PlayScheduled(scheduledStart);
+                if(CountIn.clip!=null)CountIn.PlayScheduled(scheduledStart);
+                pausedBeforeStart=false;
+            }
+            else {Music.UnPause();CountIn.UnPause();}
+            if(!loopArmed)return;
+            if(pausedBeforeLoop)
+            {
+                scheduledLoopStart=AudioSettings.dspTime+remainingLoopLead;
+                LoopMusic.timeSamples=0;
+                LoopMusic.PlayScheduled(scheduledLoopStart);
+                pausedBeforeLoop=false;
+            }
+            else LoopMusic.UnPause();
         }
-        void OnDestroy(){foreach(var c in new[]{hit,jump,success,fail,placeholder})if(c!=null)Destroy(c);}
+        void OnDestroy(){foreach(var c in new[]{hit,jump,success,fail,warning,onBeatAccent,perfectAccent,countIn,placeholder,chargeLocked})if(c!=null)Destroy(c);}
+        // Quiet descending UI refusal, owned by the existing pause/reset-aware effects source.
+        public void ChargeBlocked() { if(effects!=null&&chargeLocked!=null) effects.PlayOneShot(chargeLocked,SfxGain*.24f); }
         public void Hit(){ effects.PlayOneShot(hit,SfxGain); }
+        public void Hit(bool onBeat,bool perfect)
+        {
+            // Only one judgement voice owns the bell; physical puppet percussion layers separately.
+            effects.PlayOneShot(hit,SfxGain*(onBeat?.60f:.55f));
+            if(onBeat)effects.PlayOneShot(perfect?perfectAccent:onBeatAccent,SfxGain*(perfect?.38f:.30f));
+        }
         public void KnockAt(Vector3 position)
         {
             if(wallKnock==null)
@@ -57,11 +158,29 @@ namespace MidnightMusicRoom
                 wallKnock.spatialBlend=1;wallKnock.rolloffMode=AudioRolloffMode.Linear;
                 wallKnock.minDistance=2;wallKnock.maxDistance=18;
             }
-            wallKnock.transform.position=position;wallKnock.PlayOneShot(hit,SfxGain*.8f);
+            wallKnock.transform.position=position;wallKnock.PlayOneShot(warning,SfxGain*.8f);
         }
         public void Jump(){ effects.PlayOneShot(jump,SfxGain*.5f); }
         public void Win(){ effects.PlayOneShot(success,SfxGain); }
         public void Lose(){ effects.PlayOneShot(fail,SfxGain); }
+        static AudioClip MakeCountIn(MusicTrack track)
+        {
+            const int rate=48000;const float duration=.075f;
+            int total=Mathf.CeilToInt((float)(track.BeatTime(3)+duration+.01)*rate);
+            var pcm=new float[Mathf.Max(1,total)];
+            for(int beat=0;beat<4;beat++)
+            {
+                int start=Mathf.RoundToInt((float)track.BeatTime(beat)*rate);
+                float hz=beat==0?587.33f:440;
+                for(int i=0;i<rate*duration&&start+i<pcm.Length;i++)
+                {
+                    if(start+i<0)continue;float t=(float)i/rate;
+                    pcm[start+i]+=(Mathf.Sin(t*2*Mathf.PI*hz)+Mathf.Sin(t*2*Mathf.PI*hz*3)*.25f)*
+                        Mathf.Exp(-t*65)*Mathf.Min(1,t/.001f)*(beat==0?.6f:.42f);
+                }
+            }
+            var clip=AudioClip.Create("FourBeat_CountIn_DA",pcm.Length,1,rate,false);clip.SetData(pcm,0);return clip;
+        }
         static AudioClip Tone(string name,float duration,float from,float to)
         {
             const int rate=44100;

@@ -14,3 +14,17 @@
 /.test-cache/
 /Tools/CoreChecks/bin/
 /Tools/CoreChecks/obj/
+
+# Local credentials and machine-specific settings (never commit).
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.key
+/secrets/
+/Secrets/
+/.codex/
+/.agents/

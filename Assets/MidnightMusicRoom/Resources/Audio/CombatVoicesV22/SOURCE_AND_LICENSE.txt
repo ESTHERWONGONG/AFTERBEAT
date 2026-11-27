@@ -1,0 +1,6 @@
+Female RPG Voice Starter Pack
+Author: cicifyre / Cici Fyre
+License: CC0-1.0
+Source: https://opengameart.org/content/female-rpg-voice-starter-pack
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+Used: Type 1 damaged1/2/3, attack1/2/3. No spoken spell-name files. Cropped tails, 4ms attack and 20ms tail fade, reduced gain, PCM48k mono16bit. No pitch shift or time stretch. PlayerHeavyB uses the full tail of the same source as PlayerLightB; these are not four independent performed hurt takes. No human audition has been performed.

@@ -72,7 +72,8 @@ namespace MidnightMusicRoom
             }
 
             var hud = go.AddComponent<GameHud>();
-            hud.font = font != null ? font : TMP_Settings.defaultFontAsset;
+            var script = Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-Regular SDF");
+            hud.font = script ? script : (font != null ? font : TMP_Settings.defaultFontAsset);
             hud.Build();
             hud.Render(new HudSnapshot());
             return hud;

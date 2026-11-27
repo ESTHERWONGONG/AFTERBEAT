@@ -6,6 +6,12 @@ namespace MidnightMusicRoom
     public class MusicTrack : ScriptableObject
     {
         public AudioClip clip;
+        [Tooltip("Optional accompaniment after the full song. The first audible beat meets loopEntryBeat.")]
+        public AudioClip loopClip;
+        [Min(4)] public int loopEntryBeat = 108;
+        [Min(0)] public float loopFirstBeatOffsetSeconds;
+        [Tooltip("Loop this background clip. Use complete bars at the configured constant BPM.")]
+        public bool loop;
         [Min(20)] public float bpm = 100;
         [Range(1,12)] public int beatsPerBar = 4;
         [Tooltip("Seconds from audio start to the FIRST audible downbeat.")]
@@ -52,6 +58,20 @@ namespace MidnightMusicRoom
                 }
             if(float.IsNaN(timingWindowSeconds)||float.IsInfinity(timingWindowSeconds)||timingWindowSeconds<=0||timingWindowSeconds>=shortest*.5)
             {error="Timing window must be positive and less than half the shortest beat interval.";return false;}
+            if (loopClip != null)
+            {
+                if (clip == null || loop || loopClip == clip || loopEntryBeat < 4 || loopEntryBeat % beatsPerBar != 0 ||
+                    float.IsNaN(loopFirstBeatOffsetSeconds) || float.IsInfinity(loopFirstBeatOffsetSeconds) ||
+                    loopFirstBeatOffsetSeconds < 0 || loopFirstBeatOffsetSeconds >= loopClip.length ||
+                    BeatTime(loopEntryBeat) - loopFirstBeatOffsetSeconds <= 0)
+                { error="Full-song continuation needs separate audio, a bar boundary, and a valid first-beat offset."; return false; }
+                if (beatTimesSeconds != null && beatTimesSeconds.Length > 0)
+                { error="Full-song continuation currently requires a constant tempo."; return false; }
+                double barSeconds = beatsPerBar * 60.0 / bpm;
+                double loopBars = loopClip.length / barSeconds;
+                if (System.Math.Abs(loopBars - System.Math.Round(loopBars)) * barSeconds > .002)
+                { error="The continuation clip must contain complete bars to preserve the DSP beat grid."; return false; }
+            }
             return true;
         }
     }

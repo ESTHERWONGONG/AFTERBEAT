@@ -56,6 +56,8 @@ namespace MidnightMusicRoom
 
         private void Awake()
         {
+            var script = Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-Regular SDF");
+            if (script) font = script;
             if (font == null) font = TMP_Settings.defaultFontAsset;
             LoadCards();
             EnsureCameraAndEvents();

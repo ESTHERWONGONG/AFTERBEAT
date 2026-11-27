@@ -1,0 +1,3 @@
+Crest Brush is a subset of Ma Shan Zheng. https://github.com/google/fonts/tree/main/ofl/mashanzheng
+Crest Brass is a static 650-weight subset of Cinzel. https://github.com/google/fonts/tree/main/ofl/cinzel
+Both derivatives are licensed under the SIL Open Font License 1.1. See the two bundled OFL texts.

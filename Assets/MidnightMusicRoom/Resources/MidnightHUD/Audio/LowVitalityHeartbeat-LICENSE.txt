@@ -1,0 +1,8 @@
+LowVitalityHeartbeat.wav
+Original: Heartbeat sounds, by bart (2010-10-23)
+Source: https://opengameart.org/content/heartbeat-sounds
+Original file: https://opengameart.org/sites/default/files/heartbeat_fast_0.wav
+License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+The original was synthesized by its author in FL Studio.
+Adaptation for Afterbeat: first complete 0.5625-second heartbeat pair, mono PCM 44100Hz/16-bit, gain1.7, 4ms head fade and25ms tail fade. No human breathing or speech remains in this clip.
+Original SHA256: cda9235df232a5a06724a02798f7240e3e6eca96a992fa5560edd5b4b24823ce

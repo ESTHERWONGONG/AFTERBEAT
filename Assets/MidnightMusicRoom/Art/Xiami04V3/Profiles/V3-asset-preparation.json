@@ -1,0 +1,147 @@
+{
+  "targetHeight": 1.17,
+  "actualBoneCount": 52,
+  "skinCount": 1,
+  "triangles": 39998,
+  "vertices": 33742,
+  "hipVerticalAxis": "localZ",
+  "bindAngle": 0.0,
+  "bindPosition": 7.7458715E-09,
+  "officialShaded": "Assets/MidnightMusicRoom/Art/Xiami04V3/Textures/Girl_ShadedOfficial.png",
+  "sourceModelModified": false,
+  "liveActorPrefabModified": false,
+  "clips": [
+    {
+      "label": "Idle",
+      "take": "Armature|human_000093",
+      "seconds": 8.333334,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/Idle.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 6.46105036E-09,
+      "planarEnd": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "Walking",
+      "take": "Armature|human_000089",
+      "seconds": 1.03333342,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/Walking.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 5.136826E-09,
+      "planarEnd": [
+        -6.498654E-09,
+        1.1096251
+      ]
+    },
+    {
+      "label": "Boxing",
+      "take": "Armature|human_000004",
+      "seconds": 1.73333347,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/Boxing.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 5.500624E-09,
+      "planarEnd": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "GuardIdle",
+      "take": "Armature|human_000007",
+      "seconds": 2.03333354,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/GuardIdle.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 6.37955955E-09,
+      "planarEnd": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "FlyingKick",
+      "take": "Armature|human_000018",
+      "seconds": 1.50000012,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/FlyingKick.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 8.702045E-09,
+      "planarEnd": [
+        0.05373533,
+        1.31844985
+      ]
+    },
+    {
+      "label": "Jogging",
+      "take": "Armature|human_000029",
+      "seconds": 2.56666684,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/Jogging.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 2.08381969E-08,
+      "planarEnd": [
+        -1.34454909E-08,
+        3.05090618
+      ]
+    },
+    {
+      "label": "Martelo",
+      "take": "Armature|human_000084",
+      "seconds": 1.30000007,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/Martelo.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 4.656613E-09,
+      "planarEnd": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "label": "ReceivingUppercut",
+      "take": "Armature|human_000043",
+      "seconds": 1.66666675,
+      "path": "Assets/MidnightMusicRoom/Resources/Animation/RodinFullBodyV3/ReceivingUppercut.anim",
+      "rotations": 208,
+      "positions": 3,
+      "nonHipPositionRange": 5.529728E-09,
+      "planarEnd": [
+        -3.04764463E-08,
+        -0.680509746
+      ]
+    }
+  ],
+  "punchReport": {
+    "actualBonesPerArm": 19,
+    "newBindDeltaReflection": true,
+    "negativeTransformScale": false,
+    "shoulderAncestorCompensation": true,
+    "bodyHeadLegCurves": 0,
+    "fingerPose": "Fresh native Boxing; new-rig visual QA pending"
+  },
+  "weightAudit": {
+    "maximumInfluences": 7,
+    "verticesOverFour": 308,
+    "weightSumMinimum": 0.9999999,
+    "weightSumMaximum": 1.00000012
+  },
+  "importerSkinWeights": "Custom",
+  "importerMaxBonesPerVertex": 32,
+  "importerMinBoneWeight": 0.001,
+  "rendererSkinQuality": "Auto",
+  "runtimeSkinWeights": "FourBones",
+  "runtimeUnlimitedRequired": true,
+  "normals": "Import, no recalculation",
+  "wrapperCurves": 0,
+  "extraObjectOrAnimationEvents": 0,
+  "locomotionDistance": {
+    "walking": 1.1096251,
+    "jogging": 3.05090618
+  },
+  "note": "Eight fresh same-rig sources. Boxing finger pose remains native pending actual geometric QA. Apply requires Main final API manifest and explicit ownership."
+}

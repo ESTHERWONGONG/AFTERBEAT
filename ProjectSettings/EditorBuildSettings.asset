@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/StudioIntroBoot.unity
+    guid: 8c1bf1db4c99b44ea8669e43430da8aa
+  - enabled: 1
+    path: Assets/Scenes/FreeCombatPrototype.unity
+    guid: 1ebeff2c9493e433cb1ac4c97eac693b
+  - enabled: 1
     path: Assets/Scenes/OpeningRear.unity
     guid: 06301d7c03f4e45b68a4e5bca18e790c
   - enabled: 1

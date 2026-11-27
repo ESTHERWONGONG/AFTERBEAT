@@ -224,7 +224,7 @@ internal static class CoreTests
             EnemyPathAndOccupancy(); WinAndReset(); DeterministicStress(); FullPrototypeRoute();
             DefaultHealthAndEnemyDamage(); PlayerDamageAndNoHealing(); ConfigurableCombatAndClamping();
             Console.WriteLine("PASS: 11 domain test groups; " + assertions + " assertions.");
-            GuidedTests.Run(); RearFollowTests.Run(); CameraHeadingTests.Run(); FreeCombatTests.Run(); Console.WriteLine(RhythmAttackSequencerTests.RunAll()); return 0;
+            GuidedTests.Run(); RearFollowTests.Run(); CameraHeadingTests.Run(); FreeCombatTests.Run(); Console.WriteLine(RhythmAttackSequencerTests.RunAll()); Console.WriteLine(BeatMusicBlendTests.RunAll()); Console.WriteLine(GrooveEnergyRulesTests.RunAll()); return 0;
         }
         catch (Exception exception) { Console.Error.WriteLine("FAIL: " + exception); return 1; }
     }

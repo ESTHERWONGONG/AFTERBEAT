@@ -1,0 +1,2 @@
+# Only the large intro video is managed by Git LFS; Unity .meta files remain regular Git files.
+Assets/StreamingAssets/AfterbeatStoryIntro.mp4 filter=lfs diff=lfs merge=lfs -text

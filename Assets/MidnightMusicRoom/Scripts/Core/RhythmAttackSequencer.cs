@@ -4,8 +4,9 @@ using System.Collections.Generic;
 namespace MidnightMusicRoom.Core
 {
     public enum RhythmAttackKind { Light, Heavy }
+    public enum RhythmAttackVariant { Standard, PursuitKick }
     public enum RhythmAttackEventKind { Started, Contact, Finished, Cancelled }
-    public enum RhythmAttackRequestStatus { Started, Buffered, BufferFull }
+    public enum RhythmAttackRequestStatus { Started, Buffered, BufferFull, ChargeLocked }
 
     /// <summary>A single visual action, with accuracy captured when its input arrived.</summary>
     public sealed class RhythmAttackPlan
@@ -13,6 +14,8 @@ namespace MidnightMusicRoom.Core
         public long Id { get; internal set; }
         public RhythmAttackKind Kind { get; internal set; }
         public int SequenceStep { get; internal set; }
+        public string Phrase { get; internal set; } = "";
+        public int PhraseLength => Phrase.Length;
         public bool Finisher { get; internal set; }
         public double InputSongTime { get; internal set; }
         public double StartSongTime { get; internal set; }
@@ -24,6 +27,10 @@ namespace MidnightMusicRoom.Core
         public bool OnBeat { get; internal set; }
         public bool Perfect { get; internal set; }
         public bool ContactOccurred { get; internal set; }
+        public RhythmAttackVariant Variant { get; internal set; }
+        public double PursuitApproachStartSongTime { get; internal set; }
+        public double PursuitTakeoffSongTime { get; internal set; }
+        public float PursuitApproachMetres { get; internal set; }
     }
 
     public readonly struct RhythmAttackEvent
@@ -39,10 +46,11 @@ namespace MidnightMusicRoom.Core
     {
         public readonly RhythmAttackRequestStatus Status;
         public readonly IReadOnlyList<RhythmAttackEvent> Events;
-        public bool Accepted => Status != RhythmAttackRequestStatus.BufferFull;
+        public RhythmAttackPlan RequestedPlan { get; }
+        public bool Accepted => Status == RhythmAttackRequestStatus.Started || Status == RhythmAttackRequestStatus.Buffered;
         public bool Buffered => Status == RhythmAttackRequestStatus.Buffered;
-        public RhythmAttackRequestResult(RhythmAttackRequestStatus status, IReadOnlyList<RhythmAttackEvent> events)
-        { Status = status; Events = events; }
+        public RhythmAttackRequestResult(RhythmAttackRequestStatus status, IReadOnlyList<RhythmAttackEvent> events, RhythmAttackPlan requestedPlan = null)
+        { Status = status; Events = events; RequestedPlan = requestedPlan; }
     }
 
     /// <summary>
@@ -58,16 +66,33 @@ namespace MidnightMusicRoom.Core
         RhythmAttackPlan pending;
         long nextId;
         int lightPrefix;
+        string groundPrefix = "";
         int lastContactBeat;
         double now;
 
         public RhythmAttackPlan Active { get; private set; }
         public bool HasBuffered => pending != null;
+        public HeavyChargeGate HeavyCharge { get; set; }
+        public bool ReferenceBeatDurations { get; set; }
+        public void DiscardBuffered()
+        {
+            if (pending != null && pending.Kind == RhythmAttackKind.Heavy) HeavyCharge?.Release(pending.Id);
+            pending = null;
+        }
         public RhythmAttackKind? BufferedKind => pending != null ? (RhythmAttackKind?)pending.Kind : null;
         public double LateContactGraceSeconds { get; set; } = .06;
         public double OnBeatWindowSeconds { get; set; } = .12;
         public double PerfectWindowSeconds { get; set; } = .06;
         public double RecoveryBeats { get; set; } = .25;
+        public double HeavyRecoveryBeats { get; set; } = 1.5;
+        // Opt-in per motion profile. Keep a complete native recovery while reserving the
+        // next beat's light preparation; legacy/Flying Kick profiles retain zero defaults.
+        public double HeavyMinimumRecoverySeconds { get; set; }
+        public double HeavyNextLightReserveSeconds { get; set; }
+        public double MinimumWindupSeconds { get; set; }
+        // Generic legacy profiles retain their timing; the current charged Martelo profile opts into zero extra lead.
+        public double HeavyMinimumWindupSeconds { get; set; }
+        public int HeavyLeadBeats { get; set; } = 1;
         public double Progress => Active == null ? 0 : Ratio(now, Active.StartSongTime, Active.EndSongTime);
         public double ContactProgress => Active == null ? 0 : Ratio(now, Active.StartSongTime, Active.ContactSongTime);
         public double RecoveryProgress => Active == null || !Active.ContactOccurred ? 0 :
@@ -87,6 +112,9 @@ namespace MidnightMusicRoom.Core
         {
             if (kind != RhythmAttackKind.Light && kind != RhythmAttackKind.Heavy)
                 throw new ArgumentOutOfRangeException(nameof(kind));
+            // Refused P must not alter the prefix, pending action, or settle contacts through this input.
+            if (kind == RhythmAttackKind.Heavy && HeavyCharge != null && !HeavyCharge.CanReserve)
+                return new RhythmAttackRequestResult(RhythmAttackRequestStatus.ChargeLocked, Array.Empty<RhythmAttackEvent>());
             SetNow(songTime);
             ValidateSettings();
             var events = new List<RhythmAttackEvent>(6);
@@ -104,14 +132,16 @@ namespace MidnightMusicRoom.Core
                 OnBeat = Math.Abs(error) <= OnBeatWindowSeconds + Epsilon,
                 Perfect = Math.Abs(error) <= PerfectWindowSeconds + Epsilon
             };
+            if (kind == RhythmAttackKind.Heavy && HeavyCharge != null && !HeavyCharge.TryReserve(request.Id))
+                return new RhythmAttackRequestResult(RhythmAttackRequestStatus.ChargeLocked, events);
             if (Active != null)
             {
                 pending = request;
-                return new RhythmAttackRequestResult(RhythmAttackRequestStatus.Buffered, events);
+                return new RhythmAttackRequestResult(RhythmAttackRequestStatus.Buffered, events, request);
             }
             Begin(request, songTime, true, events);
             Advance(events); // A first light inside late grace can contact immediately.
-            return new RhythmAttackRequestResult(RhythmAttackRequestStatus.Started, events);
+            return new RhythmAttackRequestResult(RhythmAttackRequestStatus.Started, events, request);
         }
 
         public IReadOnlyList<RhythmAttackEvent> Tick(double songTime)
@@ -132,8 +162,10 @@ namespace MidnightMusicRoom.Core
             SetNow(songTime);
             var events = new List<RhythmAttackEvent>(1);
             if (Active != null) events.Add(new RhythmAttackEvent(RhythmAttackEventKind.Cancelled, Active, songTime));
-            Active = pending = null;
-            lightPrefix = 0;
+            Active = null;
+            DiscardBuffered();
+            HeavyCharge?.Reset();
+            lightPrefix = 0; groundPrefix = "";
             return events;
         }
 
@@ -141,17 +173,50 @@ namespace MidnightMusicRoom.Core
         {
             if (!Finite(songTime)) throw new ArgumentOutOfRangeException(nameof(songTime));
             Active = pending = null;
-            lightPrefix = 0;
+            HeavyCharge?.Reset();
+            lightPrefix = 0; groundPrefix = "";
             lastContactBeat = -1;
             nextId = 0;
             now = songTime;
         }
 
+        // Promotion is permitted only at a real Started event before any contact was emitted.
+        // A long hitch may already have settled the standard P; it cannot be rewritten afterward.
+        public bool TryConfigurePursuit(long planId, double songTime, float approachMetres)
+        {
+            var plan = Active;
+            if (plan == null || plan.Id != planId || plan.Kind != RhythmAttackKind.Heavy ||
+                plan.ContactOccurred || plan.Finisher || plan.SequenceStep != 1 ||
+                plan.Variant != RhythmAttackVariant.Standard) return false;
+            if (!Finite(songTime) || float.IsNaN(approachMetres) || float.IsInfinity(approachMetres) ||
+                approachMetres < 0 || approachMetres > PursuitKickTiming.MaximumApproachMetres) return false;
+            double earliest = Math.Max(plan.StartSongTime, songTime) +
+                approachMetres / PursuitKickTiming.ApproachSpeed + PursuitKickTiming.ContactSource;
+            int beat = plan.ContactBeat;
+            while (TimeOf(beat) < earliest - Epsilon) beat = checked(beat + 1);
+            plan.ContactBeat = beat;
+            plan.ContactSongTime = TimeOf(beat);
+            plan.EndSongTime = plan.ContactSongTime + PursuitKickTiming.RecoverySeconds;
+            plan.PursuitTakeoffSongTime = plan.ContactSongTime - PursuitKickTiming.ContactSource;
+            plan.PursuitApproachStartSongTime = plan.PursuitTakeoffSongTime - approachMetres / PursuitKickTiming.ApproachSpeed;
+            plan.PursuitApproachMetres = approachMetres;
+            plan.Variant = RhythmAttackVariant.PursuitKick;
+            return true;
+        }
+
         void Begin(RhythmAttackPlan plan, double start, bool idleStart, List<RhythmAttackEvent> events)
         {
             if (lastContactBeat >= firstBeat && start > TimeOf(checked(lastContactBeat + 2)) + Epsilon)
-                lightPrefix = 0;
-            if (plan.Kind == RhythmAttackKind.Light)
+            { lightPrefix = 0; groundPrefix = ""; }
+            if (ReferenceBeatDurations)
+            {
+                string token=plan.Kind==RhythmAttackKind.Light?"O":"P";
+                string nextPhrase=groundPrefix+token;
+                if(nextPhrase!="O"&&nextPhrase!="OO"&&nextPhrase!="OOO"&&nextPhrase!="OOP"&&nextPhrase!="OP"&&nextPhrase!="OPP"&&nextPhrase!="P"&&nextPhrase!="PP"&&nextPhrase!="PPP")nextPhrase=token;
+                plan.Phrase=nextPhrase;plan.SequenceStep=nextPhrase.Length;plan.Finisher=nextPhrase.Length==3;
+                groundPrefix=plan.Finisher?"":nextPhrase;lightPrefix=0;
+            }
+            else if (plan.Kind == RhythmAttackKind.Light)
             {
                 plan.SequenceStep = lightPrefix + 1;
                 plan.Finisher = lightPrefix == 2;
@@ -166,14 +231,35 @@ namespace MidnightMusicRoom.Core
 
             Surround(start, out int previous, out int next);
             // Late grace is only for a fresh idle start, never a buffered link on the same beat.
-            bool late = idleStart && previous >= firstBeat && previous > lastContactBeat &&
+            double minimumWindup=plan.Kind==RhythmAttackKind.Heavy?Math.Max(MinimumWindupSeconds,HeavyMinimumWindupSeconds):MinimumWindupSeconds;
+            bool late = !ReferenceBeatDurations && minimumWindup <= Epsilon && idleStart && previous >= firstBeat && previous > lastContactBeat &&
                 start - TimeOf(previous) <= LateContactGraceSeconds + Epsilon;
             int lightCandidate = late ? previous : next;
             if (lightCandidate <= lastContactBeat) lightCandidate = checked(lastContactBeat + 1);
             plan.StartSongTime = start;
-            plan.ContactBeat = checked(lightCandidate + (plan.Kind == RhythmAttackKind.Heavy ? 1 : 0));
+            if(string.IsNullOrEmpty(plan.Phrase)) plan.Phrase = plan.SequenceStep == 3 ? (plan.Kind == RhythmAttackKind.Heavy ? "OOP" : "OOO") : plan.SequenceStep == 2 ? "OO" : plan.Kind == RhythmAttackKind.Heavy ? "P" : "O";
+            plan.ContactBeat = ReferenceBeatDurations
+                ? checked(Math.Max(Math.Max(firstBeat, previous), plan.InputBeat) + (plan.Kind == RhythmAttackKind.Heavy ? 2 : 1))
+                : checked(lightCandidate + (plan.Kind == RhythmAttackKind.Heavy ? HeavyLeadBeats : 0));
+            if (TimeOf(plan.ContactBeat) < start + minimumWindup - Epsilon)
+            {
+                double earliest = start + minimumWindup;
+                Surround(earliest, out int minimumPrevious, out int minimumNext);
+                plan.ContactBeat = minimumPrevious >= firstBeat && TimeOf(minimumPrevious) >= earliest - Epsilon
+                    ? minimumPrevious : minimumNext;
+            }
             plan.ContactSongTime = late && plan.Kind == RhythmAttackKind.Light ? start : TimeOf(plan.ContactBeat);
-            plan.EndSongTime = plan.ContactSongTime + IntervalAfter(plan.ContactBeat) * RecoveryBeats;
+            double interval = IntervalAfter(plan.ContactBeat);
+            double recovery = interval * (plan.Kind == RhythmAttackKind.Heavy ? HeavyRecoveryBeats : RecoveryBeats);
+            if (plan.Kind == RhythmAttackKind.Heavy)
+            {
+                if (HeavyNextLightReserveSeconds > 0)
+                    recovery = Math.Min(recovery, interval - HeavyNextLightReserveSeconds);
+                // At fast tempos, native landing wins over a one-beat link. Never truncate
+                // the source clip or schedule the next action before this motion has ended.
+                recovery = Math.Max(HeavyMinimumRecoverySeconds, recovery);
+            }
+            plan.EndSongTime = plan.ContactSongTime + recovery;
             Active = plan;
             events.Add(new RhythmAttackEvent(RhythmAttackEventKind.Started, plan, start));
         }
@@ -249,7 +335,7 @@ namespace MidnightMusicRoom.Core
             if (!Finite(LateContactGraceSeconds) || LateContactGraceSeconds < 0 ||
                 !Finite(OnBeatWindowSeconds) || OnBeatWindowSeconds <= 0 ||
                 !Finite(PerfectWindowSeconds) || PerfectWindowSeconds <= 0 || PerfectWindowSeconds > OnBeatWindowSeconds ||
-                !Finite(RecoveryBeats) || RecoveryBeats <= 0)
+                !Finite(RecoveryBeats) || RecoveryBeats <= 0 || !Finite(HeavyRecoveryBeats) || HeavyRecoveryBeats <= 0 || !Finite(HeavyMinimumRecoverySeconds) || HeavyMinimumRecoverySeconds < 0 || !Finite(HeavyNextLightReserveSeconds) || HeavyNextLightReserveSeconds < 0 || (HeavyNextLightReserveSeconds > 0 && HeavyMinimumRecoverySeconds <= 0) || !Finite(MinimumWindupSeconds) || MinimumWindupSeconds < 0 || !Finite(HeavyMinimumWindupSeconds) || HeavyMinimumWindupSeconds < 0 || HeavyLeadBeats < 0)
                 throw new InvalidOperationException("Timing windows and recovery must be finite and positive.");
         }
 

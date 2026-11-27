@@ -114,9 +114,8 @@ namespace MidnightMusicRoom
                     float t = Mathf.SmoothStep(0, 1, (attack - .58f) / .42f);
                     ru = Vector3.Slerp(strikeUpper, ru, t); rf = Vector3.Slerp(strikeFore, rf, t);
                 }
-                float counter = Mathf.Sin(attack * Mathf.PI);
-                lu = Vector3.Slerp(lu, new Vector3(-.50f, -.55f, .72f), counter);
-                lf = Vector3.Slerp(lf, new Vector3(.12f, -.30f, .96f), counter);
+                // The mallet is held by the right hand. Keep the free left arm in its
+                // relaxed balancing pose; chest rotation can carry it naturally.
                 Rotate(spine, Vector3.up, Mathf.Sin(attack * Mathf.PI * 2) * -9);
             }
             if (hit > 0)
@@ -134,7 +133,9 @@ namespace MidnightMusicRoom
         {
             if (rightHand == null) return;
             var index = Finger("Index", 1); var pinky = Finger("Pinky", 1) ?? Finger("Little", 1);
-            Vector3 palmNormal = index != null && pinky != null ? Vector3.Cross(index.position - rightHand.position, pinky.position - rightHand.position).normalized : transform.forward;
+            // FBX-to-Unity handedness makes this ordered cross point out of the palm.
+            // Curl toward the physical palm, rather than opening fingers over its back.
+            Vector3 palmNormal = index != null && pinky != null ? -Vector3.Cross(index.position - rightHand.position, pinky.position - rightHand.position).normalized : -transform.forward;
             if (palmNormal.sqrMagnitude < .1f) palmNormal = transform.forward;
             foreach (var name in new[] { "Index", "Middle", "Ring", "Pinky", "Little" })
             {

@@ -14,44 +14,69 @@ namespace MidnightMusicRoom
         public static readonly Color Linen = Palette.Hex("BAAE96"), Iron = Palette.Hex("282F33"), Brass = Palette.Hex("9A7651");
         public static readonly Color Shadow = Palette.Hex("1B2B3E"), Gold = Palette.Hex("F9BC6C"), Moon = Palette.Hex("9AB8D5");
 
-        public static GameObject BuildLevel(LevelDefinition level, float cellSize)
+        public static GameObject BuildLevel(LevelDefinition level, float cellSize) => BuildLevel(level, cellSize, false);
+
+        public static GameObject BuildLevel(LevelDefinition level, float cellSize, bool connected)
         {
             if (level == null) throw new ArgumentNullException(nameof(level));
-            var b = new Builder("Clockyard_ApprovedGrid_Art", cellSize);
+            if(connected)level=ClockyardRouteGeometry.Expand(level);
+            Vector3 P(Vector3 p)=>connected?ClockyardRouteGeometry.ExpandLocal(p,cellSize):p;
+            var routeExit=connected?ClockyardRouteGeometry.Expand(ClockyardRouteGeometry.ExitCell):new Cell(15,12);
+            var b = new Builder(connected ? "Clockyard_SixRegions" : "Clockyard_ApprovedGrid_Art", cellSize);
             b.Floor(level.FootprintCells);
             foreach (var c in level.FootprintCells)
             {
                 foreach (var d in new[] { new Cell(1, 0), new Cell(-1, 0), new Cell(0, 1), new Cell(0, -1) })
                     if (!level.IsInsideFootprint(c + d))
                     {
-                        var p = new Vector3((c.X + d.X * .5f) * cellSize, 0, (c.Z + d.Z * .5f) * cellSize);
-                        bool tall = c.X == 0 && d.X < 0 && c.Z >= -2 && c.Z <= 4 || c.X == 6 && d.X > 0 && c.Z >= 1 && c.Z <= 4;
-                        b.Boundary(p, d.X != 0 ? 90 : 0, cellSize, tall ? 5.8f : 1.05f);
+                        if (connected && ((c.Z == -2 && d.Z < 0 && c.X >= 2 && c.X <= 4) ||
+                            (c.Z == routeExit.Z && c.X == routeExit.X && d.Z > 0))) continue;
+                        if(connected&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                        var p = new Vector3((c.X + d.X * .5f) * cellSize, connected?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*cellSize,cellSize):0, (c.Z + d.Z * .5f) * cellSize);
+                        bool extendedWall=connected&&((c.X==2&&d.X<0&&c.Z>=6&&c.Z<=21)||(c.Z==27&&d.Z>0&&c.X>=9&&c.X<=28));
+                        bool turnWall=connected&&((c.X>=26&&c.X<=33&&c.Z>=28&&c.Z<=32)||(c.X==28&&d.X>0&&c.Z>=25&&c.Z<=27));
+                        bool mechanismWall=connected&&c.X>=9&&c.X<=28&&c.Z>=23&&c.Z<=29;
+                        bool tall = mechanismWall || turnWall || extendedWall || c.X == 0 && d.X < 0 && c.Z >= -2 && c.Z <= 4 || c.X == 6 && d.X > 0 && c.Z >= 1 && c.Z <= 4;
+                        b.Boundary(p, d.X != 0 ? 90 : 0, cellSize, connected&&c.X>=34?6.2f:tall ? 5.8f : 1.05f);
                     }
             }
             // The reveal partition remains genuinely opaque and collidable on the existing barrier edges.
-            b.WallPanel("WallSegment_RevealPartition", new Vector3(4.5f * cellSize, 0, 7.5f * cellSize), new Vector3(.3f, 4.4f, 4 * cellSize));
-            b.Arch("01_EntranceArch", new Vector3(3 * cellSize, 0, 4.65f * cellSize), 0, .89f);
-            b.CoveredMarker("BC1_01_TallShroudedShrine", new Vector3(0, 0, 1.7f * cellSize), -90, new Vector3(3.8f, 4.3f, .98f));
-            b.Table("BC1_01_OfferingTable", new Vector3(cellSize, 0, 2.5f * cellSize), -90, new Vector3(2.15f, .8f, 1.02f));
-            b.Table("BC1_02_PrayerCabinet", new Vector3(2 * cellSize, 0, 11 * cellSize), 0, new Vector3(5.7f, .8f, 1.02f));
-            b.Table("BC1_03_ReliquaryTable", new Vector3(6.5f * cellSize, 0, 6.5f * cellSize), 0, new Vector3(4.55f, .8f, 2.15f));
-            b.CoveredMarker("BC1_06_SmallMarker", new Vector3(16 * cellSize, 0, 7 * cellSize), 0, new Vector3(.95f, 2.6f, .95f));
-            b.Arch("04_ChurchThreshold", new Vector3(10.5f * cellSize, 0, 10 * cellSize), 90, .89f);
-            b.Facade(new Vector3(14 * cellSize, 0, 12.55f * cellSize), 0, 7.2f, 10.8f);
-            b.Exit(new Vector3(15 * cellSize, 0, 12.38f * cellSize), 0);
-            b.Symbol(new Vector3(3 * cellSize, .018f, 1.2f * cellSize), new Vector3(90, 0, 0), 1.45f, b.inlay);
-            b.Symbol(new Vector3(7.2f * cellSize, .018f, 9 * cellSize), new Vector3(90, 0, 0), 1.55f, b.inlay);
-            b.Symbol(new Vector3(14.3f * cellSize, .018f, 9.1f * cellSize), new Vector3(90, 0, 0), 1.75f, b.inlay);
-            b.Banner(new Vector3(.3f, 4.2f, 3.6f), -90, 1.0f, 2.5f);
-            b.Banner(new Vector3(1.3f, 4.0f, 13.6f), 0, .9f, 2.5f);
-            b.Banner(new Vector3(15.4f, 6.3f, 15.0f), 0, 1.1f, 3.1f);
-            b.Lantern(new Vector3(1.3f, 3.4f, 4.5f));
-            b.Lantern(new Vector3(11.6f, 3.8f, 12.2f));
-            b.Louver(new Vector3(5.3f, 3.5f, 9.9f), 90);
-            b.Shaft(new Vector3(10.1f, .04f, 11.1f), new Vector3(-4.5f, 8, -2.0f), 3.1f, Gold, .10f);
-            b.Lighting(new Vector3(9.0f, 7.8f, 10.0f), new Vector3(9.2f, 0, 11.2f));
-            b.Backgrounds(new Vector3(2.7f, 0, 46));
+            b.WallPanel("WallSegment_RevealPartition", P(new Vector3(4.5f * cellSize, 0, 7.5f * cellSize)), new Vector3(.3f, 4.4f, 4 * cellSize));
+            b.Arch("01_EntranceArch", P(new Vector3(3 * cellSize, 0, 4.65f * cellSize)), 0, .89f);
+            b.CoveredMarker("BC1_01_TallShroudedShrine", P(new Vector3(0, 0, 1.7f * cellSize)), -90, new Vector3(3.8f, 4.3f, .98f));
+            b.Table("BC1_01_OfferingTable", P(new Vector3(cellSize, 0, 2.5f * cellSize)), -90, new Vector3(2.15f, .8f, 1.02f));
+            b.Table("BC1_02_PrayerCabinet", P(new Vector3(2 * cellSize, 0, 11 * cellSize)), 0, new Vector3(5.7f, .8f, 1.02f));
+            b.Table("BC1_03_ReliquaryTable", P(new Vector3(6.5f * cellSize, 0, 6.5f * cellSize)), 0, new Vector3(4.55f, .8f, 2.15f));
+            b.CoveredMarker("BC1_06_SmallMarker", P(new Vector3(16 * cellSize, 0, 7 * cellSize)), 0, new Vector3(.95f, 2.6f, .95f));
+            b.Arch("04_ChurchThreshold", P(new Vector3(10.5f * cellSize, 0, 10 * cellSize)), 90, .89f);
+            b.Facade(P(new Vector3((connected?18:14) * cellSize, 0, (connected?14.55f:12.55f) * cellSize)), 0, 7.2f, 10.8f);
+            if (connected)
+            {
+                var middleGate=b.Exit(P(new Vector3(10.5f*cellSize,0,10*cellSize)),90);
+                middleGate.transform.parent.name="04_ThresholdDoors";
+            }
+            var sideGate=b.Exit(P(new Vector3((connected?19:15) * cellSize, 0, (connected?14.38f:12.38f) * cellSize)), 0);
+            if (connected) sideGate.transform.parent.name="06_SideDoors";
+            if (!connected)
+            {
+                b.Symbol(P(new Vector3(3 * cellSize, .018f, 1.2f * cellSize)), new Vector3(90, 0, 0), 1.45f, b.inlay);
+                b.Symbol(P(new Vector3(7.2f * cellSize, .018f, 9 * cellSize)), new Vector3(90, 0, 0), 1.55f, b.inlay);
+                b.Symbol(P(new Vector3(14.3f * cellSize, .018f, 9.1f * cellSize)), new Vector3(90, 0, 0), 1.75f, b.inlay);
+            }
+            b.Banner(P(new Vector3(.3f, 4.2f, 3.6f)), -90, 1.0f, 2.5f);
+            b.Banner(P(new Vector3(1.3f, 4.0f, 13.6f)), 0, .9f, 2.5f);
+            b.Banner(P(new Vector3(connected?20.2f:15.4f, connected?6.0f:6.3f, connected?17.4f:15.0f)), 0, 1.1f, 3.1f);
+            b.Lantern(P(new Vector3(1.3f, 3.4f, 4.5f)));
+            b.Lantern(P(new Vector3(11.6f, 3.8f, 12.2f)));
+            b.Louver(P(new Vector3(5.3f, 3.5f, 9.9f)), 90);
+            b.Shaft(P(new Vector3(10.1f, .04f, 11.1f)), new Vector3(-4.5f, 8, -2.0f), 3.1f, Gold, .10f);
+            if (connected) { b.ConnectedRoomLights(); b.ExtendedPassageDetails(); b.DownstairsHall(); }
+            else
+            {
+                b.Lighting(new Vector3(9.0f, 7.8f, 10.0f), new Vector3(9.2f, 0, 11.2f));
+                b.Backgrounds(new Vector3(2.7f, 0, 46));
+            }
+            if (connected) { ClockyardSurfaceFinish.Attach(b.root); ClockyardMusicalAccents.Attach(b.root); ClockyardDetailPass.Attach(b.root); }
             return b.root;
         }
 
@@ -59,34 +84,40 @@ namespace MidnightMusicRoom
         {
             var b = new Builder("Clockyard_FreeCombat_Art", 1.2f);
             var cells = new List<Cell>();
-            for (int x = -5; x < 5; x++) for (int z = -5; z < 10; z++) cells.Add(new Cell(x, z));
-            // Half-cell offset retains the existing exact [-6,6] x [-6,12] arena boundary.
+            for (int x = ClockyardCourtyardLayout.MinCellX; x < ClockyardCourtyardLayout.MaxCellXExclusive; x++)
+                for (int z = ClockyardCourtyardLayout.MinCellZ; z < ClockyardCourtyardLayout.MaxCellZExclusive; z++) cells.Add(new Cell(x, z));
+            // Whole original 1.2m tiles extend the teaching approach; the north door/route stay fixed.
             b.floorOffset = new Vector3(.6f, 0, .6f); b.Floor(cells); b.floorOffset = Vector3.zero;
-            b.WallPanel("WallSegment_FreeSouth", new Vector3(0, 0, -6.15f), new Vector3(12.3f, 1.05f, .3f));
-            b.WallPanel("WallSegment_FreeWest", new Vector3(-6.15f, 0, 3), new Vector3(.3f, 5.8f, 18.3f));
-            for (int i = 0; i < 8; i++) b.Boundary(new Vector3(6.13f, 0, -4.9f + i * 2.25f), 90, 2.25f, 1.05f);
-            b.WallPanel("WallSegment_FreeNorthLeft", new Vector3(-3.6f, 0, 12.15f), new Vector3(4.8f, 6.2f, .3f));
-            b.WallPanel("WallSegment_FreeNorthRight", new Vector3(3.6f, 0, 12.15f), new Vector3(4.8f, 6.2f, .3f));
+            b.WallPanel("WallSegment_FreeSouth", new Vector3(0, 0, -18.15f), new Vector3(17.1f, 1.05f, .3f));
+            b.WallPanel("WallSegment_FreeWest", new Vector3(-8.55f, 0, -3), new Vector3(.3f, 5.8f, 30.3f));
+            for (int i = 0; i < 25; i++) b.Boundary(new Vector3(8.53f, 0, -17.4f + i * 1.2f), 90, 1.2f, 1.05f);
+            b.WallPanel("WallSegment_FreeNorthLeft", new Vector3(-4.8f, 0, 12.15f), new Vector3(7.2f, 6.2f, .3f));
+            b.WallPanel("WallSegment_FreeNorthRight", new Vector3(4.8f, 0, 12.15f), new Vector3(7.2f, 6.2f, .3f));
             b.WallPanel("FreeNorthBoundary", new Vector3(0, 0, 12.15f), new Vector3(2.4f, 4.8f, .3f));
-            b.CoveredMarker("BC1_FreePianoReplacement", new Vector3(-4.8f, 0, 3.2f), -90, new Vector3(3.4f, 4.3f, 1.55f));
-            b.Table("BC1_FreeBenchReplacement", new Vector3(-4.8f, 0, -.9f), -90, new Vector3(1.45f, .7f, 1.02f));
-            b.Table("BC1_FreeCabinetReplacement", new Vector3(5.1f, 0, 6.3f), 90, new Vector3(3.0f, 1.3f, 1.14f));
+            b.CoveredMarker("BC1_FreePianoReplacement", new Vector3(-7.2f, 0, 3.2f), -90, new Vector3(3.4f, 4.3f, 1.55f));
+            b.Table("BC1_FreeBenchReplacement", new Vector3(-7.2f, 0, -.9f), -90, new Vector3(1.45f, .7f, 1.02f));
+            b.Table("BC1_FreeCabinetReplacement", new Vector3(7.5f, 0, 6.3f), 90, new Vector3(3.0f, 1.3f, 1.14f));
             b.Arch("01_FreeEntryArch", new Vector3(0, 0, 1.6f), 0, 1.0f);
             b.Facade(new Vector3(0, 0, 12.27f), 0, 12.2f, 12.6f);
             exitPanel = b.Exit(new Vector3(0, 0, 11.94f), 0);
             b.Symbol(new Vector3(0, .018f, -.6f), new Vector3(90, 0, 0), 1.6f, b.inlay);
             b.Symbol(new Vector3(0, .018f, 7.3f), new Vector3(90, 0, 0), 2.4f, b.inlay);
-            b.Banner(new Vector3(-5.94f, 4.6f, -.6f), -90, 1.05f, 2.9f);
-            b.Banner(new Vector3(-5.94f, 4.6f, 7.8f), -90, 1.05f, 2.9f);
+            b.Banner(new Vector3(-8.34f, 4.6f, -.6f), -90, 1.05f, 2.9f);
+            b.Banner(new Vector3(-8.34f, 4.6f, 7.8f), -90, 1.05f, 2.9f);
             b.Banner(new Vector3(-3.5f, 6.6f, 11.93f), 0, 1.25f, 3.7f);
             b.Banner(new Vector3(3.5f, 6.6f, 11.93f), 0, 1.25f, 3.7f);
             b.Lantern(new Vector3(-3.7f, 3.8f, 1.6f));
             b.Lantern(new Vector3(3.7f, 3.8f, 1.6f));
             b.Lantern(new Vector3(-4.0f, 4.4f, 9.2f));
-            b.Louver(new Vector3(-5.85f, 3.2f, 6.2f), 90);
+            b.Louver(new Vector3(-8.25f, 3.2f, 6.2f), 90);
             b.Shaft(new Vector3(-1.5f, .04f, 5.6f), new Vector3(-6, 9, -2.5f), 3.4f, Gold, .08f);
             b.Lighting(new Vector3(-4.5f, 8.5f, 5.2f), new Vector3(0, 0, 6.2f));
+            b.ExtendedTeachingApproach();
             b.Backgrounds(new Vector3(15, 0, 47));
+            b.root.AddComponent<ClockyardStageLook>();
+            ClockyardSurfaceFinish.Attach(b.root);
+            ClockyardMusicalAccents.Attach(b.root);
+            ClockyardDetailPass.Attach(b.root);
             return b.root;
         }
 
@@ -96,13 +127,14 @@ namespace MidnightMusicRoom
             readonly Transform geometry, props, lights, backdrops;
             readonly ClockyardBeatRig beat;
             readonly float size;
+            readonly bool tiered;
             readonly Material stone, wall, edge, linen, metal, brass, wax, flame, wood, dark;
             public readonly Material inlay;
             public Vector3 floorOffset;
 
             public Builder(string name, float cellSize)
             {
-                root = new GameObject(name); size = cellSize;
+                root = new GameObject(name); size = cellSize; tiered=name=="Clockyard_SixRegions";
                 geometry = Group("01_StaticArchitecture", root.transform); props = Group("02_ReplaceableProps", root.transform);
                 lights = Group("03_Lighting", root.transform); backdrops = Group("04_DistantScenery_NoCollision", root.transform);
                 beat = root.AddComponent<ClockyardBeatRig>();
@@ -120,22 +152,51 @@ namespace MidnightMusicRoom
             public void Floor(IReadOnlyCollection<Cell> cells)
             {
                 var verts = new List<Vector3>(); var uv = new List<Vector2>(); var tris = new List<int>();
+                void Quad(Vector3 a,Vector3 b,Vector3 c,Vector3 d,bool vertical=false)
+                {
+                    int n=verts.Count;
+                    foreach(var p in new[]{a,b,c,d}){verts.Add(p);uv.Add(vertical?new Vector2(p.z/2.4f,p.y/2.4f):new Vector2(p.x/2.4f,p.z/2.4f));}
+                    tris.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
+                }
                 foreach (var c in cells)
                 {
-                    int n = verts.Count; float x = c.X * size + floorOffset.x, z = c.Z * size + floorOffset.z, h = size * .5f;
-                    foreach (var p in new[] { new Vector3(x-h,0,z-h), new Vector3(x-h,0,z+h), new Vector3(x+h,0,z+h), new Vector3(x+h,0,z-h) })
-                    { verts.Add(p); uv.Add(new Vector2(p.x / 2.4f, p.z / 2.4f)); }
-                    tris.AddRange(new[] { n, n+1, n+2, n, n+2, n+3 });
+                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    float x=c.X*size+floorOffset.x,z=c.Z*size+floorOffset.z,h=size*.5f;
+                    if(tiered&&ClockyardRouteGeometry.IsStairCell(c))
+                    {
+                        // Four 30cm treads per original floor cell. Real 11.25cm risers stay below existing CC.stepOffset=.12.
+                        for(int i=0;i<4;i++)
+                        {
+                            float a=x-h+i*size*.25f,b=a+size*.25f;
+                            float y=ClockyardRouteGeometry.FloorHeight((a+b)*.5f,size);
+                            Quad(new Vector3(a,y,z-h),new Vector3(a,y,z+h),new Vector3(b,y,z+h),new Vector3(b,y,z-h));
+                            float previous=ClockyardRouteGeometry.FloorHeight(a-.0001f,size);
+                            if(previous>y+.00001f)Quad(new Vector3(a,previous,z-h),new Vector3(a,previous,z+h),new Vector3(a,y,z+h),new Vector3(a,y,z-h),true);
+                        }
+                    }
+                    else
+                    {
+                        float y=tiered?ClockyardRouteGeometry.FloorHeight(x,size):0;
+                        Quad(new Vector3(x-h,y,z-h),new Vector3(x-h,y,z+h),new Vector3(x+h,y,z+h),new Vector3(x+h,y,z-h));
+                    }
                 }
                 var mesh = new Mesh { name = "Clockyard_ExactFootprint_StoneFloor" };
-                mesh.SetVertices(verts); mesh.SetUVs(0, uv); mesh.SetTriangles(tris, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
-                var floor = MeshObject("StoneFloor", geometry, mesh, stone); floor.AddComponent<MeshCollider>().sharedMesh = mesh;
-                root.AddComponent<FloorPulse>().ConfigureStone(new[] { floor.GetComponent<Renderer>() }, Stone, size);
-                // Shallow foundation stays below the original feet plane; it adds no route obstacles.
-                foreach (var c in cells) Cube("Foundation", geometry, new Vector3(c.X*size,-.31f,c.Z*size)+floorOffset, new Vector3(size,.60f,size), wall);
+                mesh.SetVertices(verts); mesh.SetUVs(0,uv); mesh.SetTriangles(tris,0); mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+                var floor=MeshObject("StoneFloor",geometry,mesh,stone);floor.AddComponent<MeshCollider>().sharedMesh=mesh;
+                root.AddComponent<FloorPulse>().ConfigureStone(new[]{floor.GetComponent<Renderer>()},Stone,size);
+                foreach(var c in cells)
+                {
+                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    float y=tiered?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*size,size):0;
+                    Cube("Foundation",geometry,new Vector3(c.X*size,y-.31f,c.Z*size)+floorOffset,new Vector3(size,.60f,size),wall);
+                }
                 var footprint=new HashSet<Cell>(cells);
                 foreach(var c in cells)foreach(var d in new[]{new Cell(1,0),new Cell(-1,0),new Cell(0,1),new Cell(0,-1)})if(!footprint.Contains(c+d))
-                    Cube("Substructure_IntoFog",geometry,new Vector3((c.X+d.X*.5f)*size,-2.8f,(c.Z+d.Z*.5f)*size)+floorOffset,d.X==0?new Vector3(size,5.2f,.35f):new Vector3(.35f,5.2f,size),wall);
+                {
+                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    float y=tiered?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*size,size):0;
+                    Cube("Substructure_IntoFog",geometry,new Vector3((c.X+d.X*.5f)*size,y-2.8f,(c.Z+d.Z*.5f)*size)+floorOffset,d.X==0?new Vector3(size,5.2f,.35f):new Vector3(.35f,5.2f,size),wall);
+                }
             }
 
             public void WallPanel(string name, Vector3 position, Vector3 dimensions)
@@ -261,7 +322,7 @@ namespace MidnightMusicRoom
                 for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2)Cube("Cage",g,new Vector3(x*.13f,-1.0f,z*.13f),new Vector3(.022f,.45f,.022f),metal);
                 var f=PrimitiveFactory.Create("LightCore",PrimitiveType.Sphere,g,new Vector3(0,-1.02f,0),new Vector3(.11f,.23f,.11f),flame);
                 var light=Point("LanternLight",g,new Vector3(0,-1.02f,0),Gold,2.2f,5.2f);
-                beat.Sway(g,Vector3.forward,3.2f,4);beat.Flame(f.transform,light);
+                beat.Sway(g,Vector3.forward,4f,2);beat.Flame(f.transform,light);
             }
 
             public void CandleCluster(Vector3 pos,int count)
@@ -335,6 +396,79 @@ namespace MidnightMusicRoom
                 var bloom=profile.Add<Bloom>(true);bloom.threshold.Override(1.1f);bloom.intensity.Override(.32f);bloom.scatter.Override(.65f);
                 var vignette=profile.Add<Vignette>(true);vignette.intensity.Override(.23f);vignette.smoothness.Override(.65f);
                 var color=profile.Add<ColorAdjustments>(true);color.saturation.Override(-12);color.contrast.Override(12);color.postExposure.Override(.15f);vol.sharedProfile=profile;
+            }
+
+            public void ExtendedTeachingApproach()
+            {
+                // Reuse complete side-facing arch modules at their original scale, kept at the edges.
+                // Nothing is added to the central six-metre movement teaching strip.
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Arch("V18_EntrySideArch_"+side,new Vector3(side*8.10f,0,-10.8f),90,1);
+                    Lantern(new Vector3(side*7.75f,5.25f,-10.8f));
+                    CandleCluster(new Vector3(side*7.55f,.08f,-15.0f),2);
+                }
+                // The old character fill at z=2 cannot reach the new southern spawn.
+                Point("V18_ApproachMoonBounce",lights,new Vector3(1.5f,3.2f,-10),Moon,3.4f,12);
+            }
+
+            public void ExtendedPassageDetails()
+            {
+                // Same Tripo arch and lantern modules, original dimensions. All feet/pier colliders remain off the centre line.
+                foreach(int z in new[]{9,15,20})
+                {
+                    Arch("V17_NorthPassageArch_"+z,new Vector3(3*size,0,z*size),0,.89f);
+                    Lantern(new Vector3((z%2==0?4.05f:1.95f)*size,4.10f,z*size));
+                }
+                // E and its diagonal arena own their new collision boundaries; old L-turn piers are intentionally omitted.
+            }
+
+            public void DownstairsHall()
+            {
+                float minX=43.5f*size,maxX=53.5f*size,minZ=25.5f*size,maxZ=35.5f*size;
+                float roof=6.2f-ClockyardRouteGeometry.LowerDrop;
+                float hatchX=49*size,hatchZ=31*size,half=1.8f;
+                void Slab(float x0,float x1,float z0,float z1)
+                {Cube("V19_LowerHallOpaqueRoof",geometry,new Vector3((x0+x1)*.5f,roof+.13f,(z0+z1)*.5f),new Vector3(x1-x0,.26f,z1-z0),wall,true);}
+                // Four opaque roof pieces form an intentional drop shaft rather than an invisible roof-crossing spawn.
+                Slab(minX,hatchX-half,minZ,maxZ);Slab(hatchX+half,maxX,minZ,maxZ);
+                Slab(hatchX-half,hatchX+half,minZ,hatchZ-half);Slab(hatchX-half,hatchX+half,hatchZ+half,maxZ);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    Cube("V19_BrassDropShaftRim",geometry,new Vector3(hatchX+side*half,roof-.02f,hatchZ),new Vector3(.07f,.08f,3.6f),brass);
+                    Cube("V19_BrassDropShaftRim",geometry,new Vector3(hatchX,roof-.02f,hatchZ+side*half),new Vector3(3.6f,.08f,.07f),brass);
+                    for(int step=0;step<8;step++)
+                    {
+                        float x=(34+step)*size,y=-(x/size-ClockyardRouteGeometry.StairStartCell)*ClockyardRouteGeometry.LowerDrop/8;
+                        var rail=Cube("V19_StairBrassHandrail",geometry,new Vector3(x,y+1.02f,(31+side*1.5f)*size),new Vector3(Mathf.Sqrt(size*size+.45f*.45f)+.025f,.045f,.055f),brass);
+                        rail.transform.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(.45f,size)*Mathf.Rad2Deg);
+                    }
+                }
+                foreach(float x in new[]{36f,40f})
+                    Lantern(ClockyardRouteGeometry.PlaceExpanded(new Vector3(x*size,4.15f,32.05f*size),size));
+                foreach(float z in new[]{8f,12.5f})Arch("V19_LowerHallWallNiche",ClockyardRouteGeometry.ExpandLocal(new Vector3(20.25f*size,0,z*size),size),90,.89f);
+                Lantern(ClockyardRouteGeometry.ExpandLocal(new Vector3(12.1f*size,4.7f,6.2f*size),size));
+                Lantern(ClockyardRouteGeometry.ExpandLocal(new Vector3(19.7f*size,4.7f,12.7f*size),size));
+                Point("V19_LowerHallSoftMoon",lights,ClockyardRouteGeometry.ExpandLocal(new Vector3(15.5f*size,4.2f,9.5f*size),size),Moon,5.5f,10);
+            }
+
+            public void ConnectedRoomLights()
+            {
+                // The entrance yard already owns the moon, sky, fog and global colour grading.
+                var shaft=new GameObject("03_LocalGoldenLouver",typeof(Light)).GetComponent<Light>();
+                shaft.transform.SetParent(lights,false); shaft.transform.localPosition=ClockyardRouteGeometry.ExpandLocal(new Vector3(8.2f,6.5f,10.6f),size);
+                shaft.transform.localRotation=Quaternion.LookRotation(new Vector3(-.3f,-5.8f,1.4f));
+                shaft.type=LightType.Spot;shaft.color=Gold;shaft.intensity=49;shaft.range=13;shaft.spotAngle=49;
+                Point("05_ChoirMoon",lights,ClockyardRouteGeometry.ExpandLocal(new Vector3(16.7f,3.6f,11.1f),size),Moon,11,6.7f);
+                var bell=Resources.Load<Texture2D>("Clockyard/Backgrounds/BG02_bell_tower_cutout");
+                if(bell)Card("02_FarBellTower_NorthOfCloister",backdrops,ClockyardRouteGeometry.ExpandLocal(new Vector3(3.0f,5.5f,47),size),new Vector2(10,20),0,Backdrop("CY_ChoirBell",bell,true));
+                var renderer=geometry.Find("StoneFloor").GetComponent<MeshRenderer>();
+                var plate=Resources.Load<Material>("Clockyard/Stone/ConcertSlate");
+                if(plate)
+                {
+                    renderer.GetComponent<MeshFilter>().sharedMesh.RecalculateTangents();
+                    renderer.sharedMaterial=new Material(plate){name="CY_ChoirSlate",mainTexture=stone.mainTexture};
+                }
             }
 
             public void Backgrounds(Vector3 bellPosition)

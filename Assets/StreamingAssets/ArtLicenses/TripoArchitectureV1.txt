@@ -1,0 +1,14 @@
+AFTERBEAT — Tripo Cloister Architecture V1
+
+Stone pier and burgundy musical runner generated in Tripo Studio from project-authored image references.
+AI version H2.5, public generation, exported using the account's official H2.5 free export allowance on 2026-11-26.
+Attribution: Tripo AI — https://www.tripo3d.ai/
+
+Pillar: https://studio.tripo3d.ai/zh/workspace/generate/04eb7331-a63a-44b5-bfd4-924ebd49d9da
+Carpet: https://studio.tripo3d.ai/zh/workspace/generate/5527391f-7b6f-4594-bb92-129049f55472
+
+Original Tripo GLB files, task links, checksums and original 4K PBR images are preserved in the working source folder. Prepared FBX files change scale/orientation, flatten the inferred rug depth to 8 mm, and add reduced distance meshes. Stone and woven cloth materials use nonmetallic rough surfaces.
+
+Existing radial arch crown: original project-authored measured mesh from Cloister Detail V1. Existing stone maps: Poly Haven CC0, see CloisterDetailV1.txt.
+
+This credit record documents asset provenance, not a grant of rights beyond the applicable Tripo account terms. Confirm the applicable asset license before commercial release; generated public assets and paid/private assets have different terms.

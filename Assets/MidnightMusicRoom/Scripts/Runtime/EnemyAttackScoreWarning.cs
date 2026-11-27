@@ -1,0 +1,116 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace MidnightMusicRoom
+{
+    /// <summary>Draws the instrument score on the combat warning's exact centre, ground plane and radius.</summary>
+    [DefaultExecutionOrder(860)]
+    public sealed class EnemyAttackScoreWarning : MonoBehaviour
+    {
+        FreeRhythmCombatController game;
+        FreeRhythmCombatController.FreeEnemy enemy;
+        LineRenderer signal;
+        MeshRenderer face;
+        Material material;
+        Mesh quad;
+        MaterialPropertyBlock props;
+        int instrument, activeResolve = -1;
+        Vector3 bearing;
+        bool previousForceOff;
+        static readonly int Score = Shader.PropertyToID("_Score");
+        static readonly int Footprint = Shader.PropertyToID("_Footprint");
+
+        public bool Visible => face && face.enabled;
+        public float Progress { get; private set; }
+
+        public static EnemyAttackScoreWarning Attach(FreeRhythmCombatController controller,
+            FreeRhythmCombatController.FreeEnemy owner, int instrumentIndex)
+        {
+            var signal = owner.Warning;
+            var warning = signal.GetComponent<EnemyAttackScoreWarning>();
+            if (warning) return warning;
+            warning = signal.gameObject.AddComponent<EnemyAttackScoreWarning>();
+            warning.Initialize(controller, owner, signal, instrumentIndex);
+            return warning;
+        }
+
+        void Initialize(FreeRhythmCombatController controller, FreeRhythmCombatController.FreeEnemy owner,
+            LineRenderer original, int index)
+        {
+            game = controller;
+            enemy = owner;
+            signal = original;
+            instrument = Mathf.Clamp(index, 0, 2);
+            var shader = Resources.Load<Shader>("MidnightHUD/EnemyAttackScore");
+            if (!shader) throw new System.InvalidOperationException("The attack score ground shader is missing.");
+            material = new Material(shader) { name = "CopperAttackScore_" + instrument };
+            string scoreName=instrument==0?"CymbalScore":instrument==1?"SnareScore":"BellScore";
+            var engraving=Resources.Load<Texture2D>("MidnightHUD/"+scoreName);
+            if(!engraving)throw new System.InvalidOperationException("Missing ground score: "+scoreName);
+            material.SetTexture("_Engraving",engraving);
+            quad = new Mesh { name = "AttackScoreGroundCard" };
+            const float half = 1.13f;
+            quad.vertices = new[] {new Vector3(-half,0,-half),new Vector3(-half,0,half),
+                new Vector3(half,0,half),new Vector3(half,0,-half)};
+            quad.uv = new[] {Vector2.zero, Vector2.up, Vector2.one, Vector2.right};
+            quad.triangles = new[] {0,1,2,0,2,3};
+            quad.RecalculateBounds();
+            var card = new GameObject("AttackScore_Ink",typeof(MeshFilter),typeof(MeshRenderer));
+            card.transform.SetParent(transform,false);
+            card.GetComponent<MeshFilter>().sharedMesh=quad;
+            face=card.GetComponent<MeshRenderer>();
+            face.sharedMaterial=material;
+            face.shadowCastingMode=ShadowCastingMode.Off;
+            face.receiveShadows=false;
+            face.enabled=false;
+            props=new MaterialPropertyBlock();
+            previousForceOff=signal.forceRenderingOff;
+            signal.forceRenderingOff=true;
+        }
+
+        void LateUpdate()
+        {
+            if (!signal || !face) return;
+            if (!signal.enabled || !enemy.HeavyStrike || enemy.ResolveBeat<0 || game.Clock == null || game.Clock.Track == null)
+            {
+                face.enabled=false;
+                activeResolve=-1;
+                Progress=0;
+                return;
+            }
+            int impact=enemy.ResolveBeat;
+            if (activeResolve!=impact)
+            {
+                activeResolve=impact;
+                bearing=enemy.StrikeDirection;
+                if (bearing.sqrMagnitude<.0001f) bearing=enemy.Root.forward;
+            }
+            int count=Mathf.Max(1,impact-enemy.TelegraphStartBeat);
+            var track=game.Clock.Track;
+            double start=track.BeatTime(Mathf.Max(0,impact-count));
+            double end=track.BeatTime(impact);
+            Progress=Mathf.Clamp01((float)((game.Clock.AudioElapsed-start)/System.Math.Max(.001,end-start)));
+            bearing=enemy.StrikeDirection;
+            Vector3 local=transform.InverseTransformDirection(bearing);
+            float angle=Mathf.Atan2(local.x,local.z)/(2*Mathf.PI);
+            props.SetVector(Score,new Vector4(Progress,Mathf.Exp(-Mathf.Clamp01(game.Clock.Phase)*7),instrument,angle));
+            props.SetVector(Footprint,new Vector4(enemy.Slam.Active?0:1,game.EnemyStrikeHalfAngle(enemy)*Mathf.Deg2Rad,0,0));
+            face.SetPropertyBlock(props);
+            face.enabled=true;
+        }
+
+        void OnDisable()
+        {
+            if (face) face.enabled=false;
+            activeResolve=-1;
+            Progress=0;
+        }
+
+        void OnDestroy()
+        {
+            if (signal) signal.forceRenderingOff=previousForceOff;
+            if (material) Destroy(material);
+            if (quad) Destroy(quad);
+        }
+    }
+}

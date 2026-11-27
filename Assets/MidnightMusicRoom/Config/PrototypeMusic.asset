@@ -12,10 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d5d7389c94024a1eb73722440091dcd, type: 3}
   m_Name: PrototypeMusic
   m_EditorClassIdentifier: Assembly-CSharp::MidnightMusicRoom.MusicTrack
-  clip: {fileID: 0}
+  clip: {fileID: 8300000, guid: 0af9391ac57d342b8be8499a3a0eaaa1, type: 3}
+  loop: 1
   bpm: 100
   beatsPerBar: 4
-  firstBeatOffsetSeconds: 0
+  firstBeatOffsetSeconds: 0.012684
   timingWindowSeconds: 0.12
-  musicGain: 0.5
+  musicGain: 0.45
   beatTimesSeconds: []

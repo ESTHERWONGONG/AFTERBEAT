@@ -1,0 +1,12 @@
+AFTERBEAT — Cloister Detail V1
+
+Original measured meshes and procedural Bronze/Oak/Linen/Paper/Seal PBR materials, created for this project with Blender 5.2. Source scripts and editable .blend are kept in work/cloister-detail-v1.
+
+Stone scan sources: Poly Haven, CC0 (https://polyhaven.com/license).
+Stone Floor — Dimitrios Savva — https://polyhaven.com/a/stone_floor
+Stone Wall 02 — https://polyhaven.com/a/stone_wall_02
+Worn Rock Natural 01 — https://polyhaven.com/a/worn_rock_natural_01
+Exact source URLs, checksums and map provenance: source-materials.json in the working source folder.
+Nonmetallic stone maps packed for Unity URP: red=0 metallic, alpha=authored dry/wet smoothness.
+
+CityMatte_DetailV1.png: generated image edit of the project-authored background using built-in image generation. Original horizon/cathedral placement retained. Actual resolution 1672x941, not claimed as 4K; high-frequency architectural depth comes from real foreground modules and material maps.
