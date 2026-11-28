@@ -282,6 +282,7 @@ namespace MidnightMusicRoom
             hud?.NotifyFeedbackEvent(message,game.Clock.AudioElapsed);
             PresentDefenceAccent(message);
             if(message=="BossPhaseTwo") PresentBossPhaseAccent();
+            if(message=="CounterReady")accent.PlayOneShot(cadence,.075f);
             if(message=="Paused")accent.Pause();
             else if(message=="Resumed")accent.UnPause();
             if (message == "Restart")
@@ -406,7 +407,9 @@ namespace MidnightMusicRoom
             Stroke style=heavy?Stroke.Martelo:motion.PunchSide=="Left"?Stroke.Jab:Stroke.Hook;
             Transform limb=heavy?leftFoot:style==Stroke.Jab?leftHand:rightHand;
             if(!limb){phaseLight.ClearAnticipation();ClearStroke();return;}
-            if(now<plan.ContactSongTime-.055)
+            // Ordinary O has no accumulating preparation ring. Its reward is confirmed
+            // at contact; only the deliberate heavy action carries an anticipation cue.
+            if(heavy && now<plan.ContactSongTime-.055)
                 phaseLight.Anticipation(limb.position,Mathf.InverseLerp((float)plan.StartSongTime,(float)plan.ContactSongTime,(float)now),heavy);
             else phaseLight.ClearAnticipation();
             var poseTimes=heavy?motion.heavyKickTimes:motion.boxingTimes;

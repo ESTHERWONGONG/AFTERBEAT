@@ -8,7 +8,7 @@ using MidnightMusicRoom.Core;
 
 namespace MidnightMusicRoom
 {
-    /// <summary>One graph owns the native52 body, music-synchronized Cross and alternating arm-only punches.</summary>
+    /// <summary>One graph owns the native52 body, music-synchronized native movement and retargeted full-body punches.</summary>
     [DisallowMultipleComponent]
     public sealed partial class RodinFullBodyMotionDriver : MonoBehaviour
     {
@@ -99,6 +99,7 @@ namespace MidnightMusicRoom
         {
             if(!isActiveAndEnabled)return;
             HandleBeatHitBodyEvent(name);
+            ReadableActionEvent(name);
             switch(name)
             {
                 case "Dodge": dodgeDetailAt=detailClock;parryGuardAt=-100;break;
@@ -416,7 +417,7 @@ namespace MidnightMusicRoom
         void OnEnable(){if(Application.isPlaying)Initialize();}
         void OnDisable(){DisposeGraph();}
         void OnDestroy(){BindPresentationEvents(null);DisposeGraph();}
-        void DisposeGraph(){ResetRunSkirtCorrection();if(graph.IsValid())graph.Destroy();DisposeRelaxedRunningArms();if(headFollowOutput.IsCreated)headFollowOutput.Dispose();ReleaseMask(ref leftMask);ReleaseMask(ref rightMask);ReleaseMask(ref hurtMask);ReleaseMask(ref parryGuardMask);ReleaseMask(ref locomotionArmsMask);}
+        void DisposeGraph(){ResetRunSkirtCorrection();if(graph.IsValid())graph.Destroy();DisposeRelaxedRunningArms();DisposeReadableActions();if(headFollowOutput.IsCreated)headFollowOutput.Dispose();ReleaseMask(ref leftMask);ReleaseMask(ref rightMask);ReleaseMask(ref hurtMask);ReleaseMask(ref parryGuardMask);ReleaseMask(ref locomotionArmsMask);}
         static void ReleaseMask(ref AvatarMask mask){if(mask==null)return;if(Application.isPlaying)UnityEngine.Object.Destroy(mask);else UnityEngine.Object.DestroyImmediate(mask);mask=null;}
         public void Initialize()
         {
@@ -453,7 +454,7 @@ namespace MidnightMusicRoom
             for(int i=0;i<motions.Length;i++){motions[i]=AnimationClipPlayable.Create(graph,clips[i]);motions[i].SetSpeed(0);motions[i].SetApplyFootIK(false);motions[i].SetApplyPlayableIK(false);if(i==2)ConnectJoggingLowArms();else graph.Connect(motions[i],0,mixer,i);mixer.SetInputWeight(i,weights[i]);}
             ConnectPursuitKick();
             // Slot 3 remains present for existing data compatibility, but its full-body Boxing weight is always zero.
-            layers=AnimationLayerMixerPlayable.Create(graph,5);ConnectRelaxedRunningArms();layers.SetInputWeight(0,1);
+            layers=AnimationLayerMixerPlayable.Create(graph,7);ConnectRelaxedRunningArms();layers.SetInputWeight(0,1);
             leftMask=MakeMask("LeftPunchMask",t=>IsInArm(t,"LeftShoulder"));rightMask=MakeMask("RightPunchMask",t=>IsInArm(t,"RightShoulder"));
             var armClips=new[]{leftPunchClip,rightPunchClip};
             for(int side=0;side<2;side++){punches[side]=AnimationClipPlayable.Create(graph,armClips[side]);punches[side].SetSpeed(0);punches[side].SetApplyFootIK(false);punches[side].SetApplyPlayableIK(false);graph.Connect(punches[side],0,layers,side+1);layers.SetInputWeight(side+1,0);}
@@ -463,6 +464,7 @@ namespace MidnightMusicRoom
             parryGuardMask=MakeMask("NativeParryBothArms",t=>IsInArm(t,"LeftShoulder")||IsInArm(t,"RightShoulder"));
             parryGuard=AnimationClipPlayable.Create(graph,parryGuardClip!=null?parryGuardClip:guardIdleClip);parryGuard.SetSpeed(0);parryGuard.SetApplyFootIK(false);parryGuard.SetApplyPlayableIK(false);
             graph.Connect(parryGuard,0,layers,4);layers.SetLayerMaskFromAvatarMask(4,parryGuardMask);layers.SetInputWeight(4,0);
+            ConnectReadableActions();
             var output=AnimationPlayableOutput.Create(graph,"CharacterMotion",animator);ConnectHeadFollow(output);graph.Play();ResetMotion();
         }
         bool IsInArm(Transform t,string shoulderName){for(var p=t;p!=null&&p!=transform;p=p.parent)if(p.name==shoulderName)return true;return false;}
@@ -474,7 +476,7 @@ namespace MidnightMusicRoom
         }
         public void ResetMotion()
         {
-            ResetRunSkirtCorrection();if(!graph.IsValid())return;CancelBeatHitBody();ClearDetailPresentation();ResetHeadFollow();ResetRelaxedRunningArms();idleTime=guardTime=LocomotionPhase=lastBoxTime=BoxingSourceTime=heldHurtTime=heldHurtWeight=0;guardFallbackSeconds=GuardBeatPosition=0;contactHeldId=AttackPlanId=lastPunchPlan=-1;activeArm=nextArm=PunchStarts=Samples=BoxingSamples=0;State="GuardIdle";
+            ResetRunSkirtCorrection();if(!graph.IsValid())return;CancelBeatHitBody();ClearDetailPresentation();ResetReadableActions();ResetHeadFollow();ResetRelaxedRunningArms();idleTime=guardTime=LocomotionPhase=lastBoxTime=BoxingSourceTime=heldHurtTime=heldHurtWeight=0;guardFallbackSeconds=GuardBeatPosition=0;contactHeldId=AttackPlanId=lastPunchPlan=-1;activeArm=nextArm=PunchStarts=Samples=BoxingSamples=0;State="GuardIdle";
             receivingSequence=-1;receivingCancelled=false;ReceivingSourceTime=0;BeatWalkingSourceTime=BeatJoggingSourceTime=0;
             heavyPlanId=heavyHeldContactId=-1;heavyPowered=false;HeavyKickSourceTime=lastKickTime=0;HeavyKickSamples=0;ResetHeavyKickPlaybackClock();ClearPursuitKick(true);
             for(int i=0;i<motions.Length;i++){weights[i]=i==4?1:0;mixer.SetInputWeight(i,weights[i]);motions[i].SetTime(0);}for(int i=0;i<2;i++){armWeights[i]=armTimes[i]=0;layers.SetInputWeight(i+1,0);punches[i].SetTime(0);}layers.SetInputWeight(3,0);layers.SetInputWeight(4,0);parryGuard.SetTime(0);UpdateJoggingLowArms();graph.Evaluate(0);
@@ -582,6 +584,7 @@ namespace MidnightMusicRoom
             if(nativeDeath)State="Death";else if(nativeVictory)State="Victory";else if(nativeDodge)State="NativeDodge";else if(guardAccent)State="ParryGuard";
             UpdateJoggingLowArms();
             UpdateRelaxedRunningArms(freezeVisual,kick||receiving||launched||nativeDodge||nativeDeath||nativeVictory||guardAccent||heldHurtWeight>.001f);
+            UpdateReadableActions(punch,replyPunch,moving,kick||receiving||launched||nativeDodge||nativeDeath||nativeVictory||heldHurtWeight>.001f,dt,freezeVisual);
             UpdateHeadFollow(dt,freezeVisual,punch||replyPunch,replyPunch,moving,kick||receiving||launched||nativeDodge||nativeDeath||nativeVictory,newPunchContact);
             graph.Evaluate(0);if(headFollowOutput.IsCreated)AppliedHeadFollowDegrees=new Vector3(headFollowOutput[0],headFollowOutput[1],headFollowOutput[2]);UpdateDetailFloorLift();UpdateRunSkirtCorrection();Samples++;
         }
@@ -591,17 +594,13 @@ namespace MidnightMusicRoom
             if (songTime >= plan.ContactSongTime)
                 return RodinActionPoseLayer.MapTime(plan, songTime, boxingTimes.x, boxingTimes.y, boxingTimes.z);
 
-            // The first half of the Boxing take draws back the fist. Stretch that part to
-            // match the player's input, then keep the actual extension quick and on beat.
-            double windup = Math.Max(.000001, plan.ContactSongTime - plan.StartSongTime);
-            double strike = Math.Min(windup, plan.SequenceStep == 2 ? .105 : .145);
-            double beforeImpact = plan.ContactSongTime - songTime;
-            float ready = Mathf.Lerp(boxingTimes.x, boxingTimes.y, .53f);
-            if (windup <= strike + .000001)
-                return Mathf.Lerp(boxingTimes.x, boxingTimes.y, Mathf.Clamp01((float)(1 - beforeImpact / windup)));
-            if (beforeImpact > strike)
-                return Mathf.Lerp(boxingTimes.x, ready, Mathf.Clamp01((float)((songTime - plan.StartSongTime) / (windup - strike))));
-            return Mathf.Lerp(ready, boxingTimes.y, Mathf.Clamp01((float)(1 - beforeImpact / strike)));
+            // O is a direct punch, not a held charge. Enter the existing clip's forward
+            // extension immediately instead of stretching its draw-back across the beat.
+            // The sequencer still owns the single musical contact and its judgment.
+            float progress = Mathf.Clamp01((float)((songTime - plan.StartSongTime) /
+                Math.Max(.000001, plan.ContactSongTime - plan.StartSongTime)));
+            if (UsesReadablePunches) return ReadablePunchExtension(progress);
+            return Mathf.Lerp(boxingTimes.x, boxingTimes.y, progress);
         }
 
         public Vector3 HeavyKickPlanarPosition(float sourceTime)=>PursuitKickActive?PursuitPlanarPosition(sourceTime):HasFlyingKickRootMotion?new Vector3(heavyKickRootX.Evaluate(sourceTime),0,heavyKickRootZ.Evaluate(sourceTime)):Vector3.zero;

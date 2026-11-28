@@ -10,6 +10,7 @@ namespace MidnightMusicRoom
         sealed class Station
         {
             public Transform[] heads=new Transform[2],shafts=new Transform[2];
+            public GalleryRhythmRingArt ringArt;
             public BoxCollider[] headColliders=new BoxCollider[2],shaftColliders=new BoxCollider[2];
             public LineRenderer[] faces=new LineRenderer[2],coils=new LineRenderer[2];
             public LineRenderer warning,safe,impact,ringTarget,ringApproach;public LineRenderer[] pips=new LineRenderer[4],sparks=new LineRenderer[8];
@@ -71,6 +72,7 @@ namespace MidnightMusicRoom
                 }
                 s.warning=Stroke("Real_Head_Envelope_"+i,.030f,5);s.safe=Stroke("Observe_Then_Walk_"+i,.036f,3);s.impact=Stroke("Contact_Star_"+i,.035f,9);
                 s.ringTarget=Stroke("Downbeat_Target_"+i,.027f,65);s.ringApproach=Stroke("Downbeat_Approach_"+i,.032f,65);
+                s.ringArt=GalleryRhythmRingArt.Create(transform,i);
                 for(int j=0;j<8;j++)s.sparks[j]=Stroke("Downbeat_Gold_Spark_"+i+"_"+j,.036f,2);
                 for(int j=0;j<4;j++)s.pips[j]=Stroke("Bar_Stud_"+i+"_"+j,.045f,2);
             }
@@ -150,8 +152,9 @@ namespace MidnightMusicRoom
             if(!built)return;foreach(var r in metal)if(r)r.enabled=true;foreach(var c in solids)if(c)c.enabled=true;foreach(var l in lights)if(l)l.enabled=false;
             for(int i=0;i<stations.Length;i++)for(int side=0;side<2;side++){Pose(stations[i].heads[side],LaserGalleryTimeline.HeadBox(i,extension,side));Pose(stations[i].shafts[side],LaserGalleryTimeline.ShaftBox(i,extension,side));}
             hitAt=-100;hitStation=-1;for(int i=0;i<replyAt.Length;i++)replyAt[i]=-100;
+            foreach(var station in stations)if(station!=null&&station.ringArt)station.ringArt.Hide();
         }
-        public void Hide(){foreach(var r in all)if(r)r.enabled=false;foreach(var c in solids)if(c)c.enabled=false;hitAt=-100;hitStation=-1;}
+        public void Hide(){foreach(var station in stations)if(station!=null&&station.ringArt)station.ringArt.Hide();foreach(var r in all)if(r)r.enabled=false;foreach(var c in solids)if(c)c.enabled=false;hitAt=-100;hitStation=-1;}
         public void Render(LaserGalleryTimeline.Frame[] score,double song,float phase,int cueStation=0,int approachDirection=1)
         {
             foreach(var r in metal)r.enabled=true;foreach(var c in solids)c.enabled=true;
@@ -190,6 +193,13 @@ namespace MidnightMusicRoom
                     var spark=s.sparks[j];spark.enabled=burst>0;float a=j*Mathf.PI*.25f;Vector3 dir=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0);
                     float travel=1-burst,inner=.10f+travel*.55f,outerSpark=inner+.17f*burst;
                     spark.SetPosition(0,centre+dir*inner);spark.SetPosition(1,centre+dir*outerSpark);Tint(spark,Alpha(Gold,burst*burst));
+                }
+                if(s.ringArt&&s.ringArt.Ready)
+                {
+                    // Reuse the score's exact centre, radii, overlap and burst window; only replace the ink.
+                    s.ringArt.Show(centre,radius,outer,s.ringTarget.enabled,burst);
+                    s.ringTarget.enabled=s.ringApproach.enabled=false;
+                    foreach(var spark in s.sparks)spark.enabled=false;
                 }
                 float flash=i==hitStation?Mathf.Clamp01(1-(float)(song-hitAt)/.20f):0;s.impact.enabled=flash>0||answer>0;
                 for(int j=0;j<9;j++){float a=j*Mathf.PI*.25f,r=j%2==0?.45f:.09f;s.impact.SetPosition(j,answer>flash?new Vector3(Mathf.Sin(a)*r,.405f,z+.82f+Mathf.Cos(a)*r):new Vector3(Mathf.Sin(a)*r,LaserGalleryTimeline.HeadY+Mathf.Cos(a)*r,z-approachDirection*(hz+.02f)));}Tint(s.impact,Alpha(Gold,Mathf.Max(flash,answer)));

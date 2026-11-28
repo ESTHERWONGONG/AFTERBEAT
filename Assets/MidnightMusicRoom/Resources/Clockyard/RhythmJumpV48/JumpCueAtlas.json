@@ -1,0 +1,74 @@
+{
+  "entries": [
+    {
+      "name": "01_SPACE_Prompt_Idle",
+      "x": 0.390625,
+      "y": 0.7763672,
+      "width": 0.3647461,
+      "height": 0.181640625
+    },
+    {
+      "name": "02_SPACE_Prompt_Active",
+      "x": 0.390625,
+      "y": 0.5834961,
+      "width": 0.3647461,
+      "height": 0.188964844
+    },
+    {
+      "name": "03_SPACE_Prompt_Hit",
+      "x": 0.0,
+      "y": 0.717773438,
+      "width": 0.3720703,
+      "height": 0.196289063
+    },
+    {
+      "name": "04_Ring_Outer_Approach",
+      "x": 0.0,
+      "y": 0.480957031,
+      "width": 0.38671875,
+      "height": 0.232910156
+    },
+    {
+      "name": "05_Ring_Inner_Target",
+      "x": 0.0,
+      "y": 0.2368164,
+      "width": 0.38671875,
+      "height": 0.240234375
+    },
+    {
+      "name": "06_Ring_Filigree_Overlay",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 0.437988281,
+      "height": 0.232910156
+    },
+    {
+      "name": "07_Vertical_Light_Beam",
+      "x": 0.390625,
+      "y": 0.2368164,
+      "width": 0.2475586,
+      "height": 0.342773438
+    },
+    {
+      "name": "08_Star_Sparkle",
+      "x": 0.759277344,
+      "y": 0.5834961,
+      "width": 0.240234375,
+      "height": 0.2548828
+    },
+    {
+      "name": "09_Gold_Particles",
+      "x": 0.642089844,
+      "y": 0.2368164,
+      "width": 0.263671875,
+      "height": 0.306152344
+    },
+    {
+      "name": "10_Hit_Ripple",
+      "x": 0.441894531,
+      "y": 0.0,
+      "width": 0.423339844,
+      "height": 0.232910156
+    }
+  ]
+}

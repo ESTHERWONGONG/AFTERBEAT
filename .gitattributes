@@ -1,3 +1,7 @@
 # Keep the existing intro video and new V43 dynamic stems in Git LFS; Unity .meta files stay regular Git files.
 Assets/StreamingAssets/AfterbeatStoryIntro.mp4 filter=lfs diff=lfs merge=lfs -text
 Assets/MidnightMusicRoom/Audio/Music/DynamicV43/*.wav filter=lfs diff=lfs merge=lfs -text
+# V47 animation sources are large; scope LFS only to these new imports, not existing assets.
+Assets/MidnightMusicRoom/Editor/AnimationSourcesV47/*.fbx filter=lfs diff=lfs merge=lfs -text
+Assets/MidnightMusicRoom/Editor/AnimationSourcesV47/Candidates/*.anim filter=lfs diff=lfs merge=lfs -text
+Assets/MidnightMusicRoom/Resources/Animation/CombatReadabilityV47/*.anim filter=lfs diff=lfs merge=lfs -text

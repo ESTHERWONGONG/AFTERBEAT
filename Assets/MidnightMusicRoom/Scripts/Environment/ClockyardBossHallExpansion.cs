@@ -30,6 +30,10 @@ namespace MidnightMusicRoom
             wax=Tint("BossIvoryWax",new Color(.66f,.57f,.41f),false);flame=Tint("BossCandleEmission",new Color(1,.54f,.16f),true);
             shell=Group("BossHall_20x28_PhysicalShell",transform);dressing=Group("BossHall_SideDressings",transform);upper=Group("BossHall_FalseGallery_NoTraversal",transform);
             BuildFloorAndWalls();BuildArcades();BuildOfferings();BuildAltar();BuildOverhead();MoveFormerEastWallProps();
+            ClockyardBossChainBells.Attach(upper);
+            ClockyardBossMadonna.ReplaceAltar(dressing);
+            ClockyardBossPillarArches.Replace(dressing, upper);
+            ClockyardBossExitArch.Attach(gameObject);
             Initialized=true;
             ClockyardBossHallLighting.Attach(gameObject);
         }
@@ -95,7 +99,13 @@ namespace MidnightMusicRoom
             Box("HighVaultOpaqueCeiling",shell,new Vector3(62.6f,y+13.15f,53.4f),new Vector3(28,.3f,20),wall,true);
             foreach(float z in new[]{43.58f,63.22f})
             {
-                Box("LowerStoneSkirting",shell,new Vector3(62.6f,y+.22f,z),new Vector3(28,.44f,.3f),trim);
+                if (z > 53.4f)
+                {
+                    // The exit threshold is a passage, not a continuous decorative wall base.
+                    Box("LowerStoneSkirting_ExitLeft",shell,new Vector3(53.11f,y+.22f,z),new Vector3(9.02f,.44f,.3f),trim);
+                    Box("LowerStoneSkirting_ExitRight",shell,new Vector3(68.29f,y+.22f,z),new Vector3(16.62f,.44f,.3f),trim);
+                }
+                else Box("LowerStoneSkirting",shell,new Vector3(62.6f,y+.22f,z),new Vector3(28,.44f,.3f),trim);
                 Box("UpperCornice",upper,new Vector3(62.6f,y+10.9f,z),new Vector3(28,.20f,.58f),trim);
             }
         }

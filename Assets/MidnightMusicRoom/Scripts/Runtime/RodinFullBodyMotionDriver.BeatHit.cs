@@ -49,6 +49,7 @@ namespace MidnightMusicRoom
             {
                 for(int side=0;side<punches.Length;side++)
                 {armWeights[side]=side==beatHitArm?1:0;if(side==beatHitArm)armTimes[side]=boxingTimes.y;punches[side].SetTime(armTimes[side]);layers.SetInputWeight(side+1,armWeights[side]);}
+                MaterializeReadableContact(beatHitArm);
                 ApplyPunchHeadContact(beatHitArm,true);
                 graph.Evaluate(0);
                 if(headFollowOutput.IsCreated)AppliedHeadFollowDegrees=new Vector3(headFollowOutput[0],headFollowOutput[1],headFollowOutput[2]);

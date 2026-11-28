@@ -403,6 +403,7 @@ namespace MidnightMusicRoom
             hud.StartRequested = StartRun; hud.RestartRequested = RestartRun; hud.PauseRequested = TogglePause;
             hud.ReturnToTitleRequested = ReturnToTitle;
             InitializeEntranceTutorial();
+            InstallTemporaryBossJumpButton();
             if (autoStartOnLoad) StartRun();
             RenderHud();
         }

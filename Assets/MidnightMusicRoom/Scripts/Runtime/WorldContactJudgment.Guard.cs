@@ -59,6 +59,8 @@ namespace MidnightMusicRoom
                 sign.Hide();
                 if (!active || enemy==null || !enemy.IsAlive || !enemy.Root) continue;
                 bool echo = enemy==game.EchoOpponent;
+                // Normal guard/counter is read on the moving limbs; keep this score only for Echo.
+                if(!echo) continue;
                 bool riposte = !echo && enemy==game.LastParriedEnemy && now>=counterAt
                     && now-counterAt<game.musicTrack.Interval(game.Clock.CurrentBeat);
                 bool guard = incoming>=0 && game.AdvertisesGuard(enemy) && enemy.ResolveBeat==incoming;

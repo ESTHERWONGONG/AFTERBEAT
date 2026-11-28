@@ -9,6 +9,7 @@ namespace MidnightMusicRoom
     public sealed class CombatPhrasePresentation : MonoBehaviour
     {
         const int MaxLinks = 6;
+        public bool showCombatInstructionText;
         const float BeatHitCelebrationSeconds = .50f;
         RectTransform canvasRoot, phraseRoot, cueRoot, inputRoot;
         CanvasGroup phraseGroup, cueGroup, inputGroup;
@@ -76,7 +77,7 @@ namespace MidnightMusicRoom
             if (plan == null) return;
             inputAt = plan.InputSongTime;
             onBeatInput = plan.OnBeat; perfectInput = plan.Perfect;
-            inputGrade.text = plan.OnBeat ? "JUST TIMING" : "";
+            inputGrade.text = showCombatInstructionText && plan.OnBeat ? "JUST TIMING" : "";
             AcceptedInputReports++;
         }
 
@@ -110,7 +111,7 @@ namespace MidnightMusicRoom
                 cueWorld = recipient.position + Vector3.up * recipientHeight;
                 cueOpened = now; cueTarget = game.BeatHitTargetSongTime; cueSerial++;
                 successAt = failureAt = -100;
-                cueTitle.text = "BEAT HIT\n<size=12>O · WHEN RINGS MEET</size>"; cueKey.text = "O";
+                cueTitle.text = showCombatInstructionText ? "BEAT HIT\n<size=12>O · WHEN RINGS MEET</size>" : ""; cueKey.text = "O";
             }
             else if (name == "BeatHit") StartSuccess(now);
             else if (name == "BeatHitMiss")
@@ -185,6 +186,7 @@ namespace MidnightMusicRoom
             phraseGroup.alpha = held ? 1 : Mathf.Clamp01((float)((keep - age) / .28));
             float scale = Mathf.Min(canvasRoot.rect.height / 900f, canvasRoot.rect.width / 800f);
             phraseRoot.localScale = Vector3.one * scale;
+            phraseTitle.enabled = showCombatInstructionText;
             phraseTitle.text = game.BeatHitPending ? "FINISH THE PHRASE" : phraseCompleted ? "PHRASE COMPLETE" : "ATTACK PHRASE";
             float x = 0;
             for (int i = 0; i < MaxLinks; i++)
@@ -203,11 +205,12 @@ namespace MidnightMusicRoom
                 keyFrames[i].SetState(links[i] == 'P' ? 2 : 1, results[i], pop);
                 x += width + 13;
             }
+            queueLabel.enabled = showCombatInstructionText;
             queueLabel.text = string.IsNullOrEmpty(snapshot.BufferedAction) ? "" : snapshot.BufferedAction.Contains("Heavy") ? "P  NEXT" : "O  NEXT";
             queueLabel.rectTransform.anchoredPosition = new Vector2(Mathf.Min(x + 6, 450), -1);
             queueLabel.color = LessonGoldMesh.Alpha(LessonGoldMesh.Gold, .70f);
             float contactAge = (float)(now - contactAt);
-            contactGrade.enabled = contactAge >= 0 && contactAge < .38f && !contactBeatHit;
+            contactGrade.enabled = showCombatInstructionText && contactAge >= 0 && contactAge < .38f && !contactBeatHit;
             if (contactGrade.enabled) contactGrade.color = LessonGoldMesh.Alpha(contactHit && contactOnBeat ? LessonGoldMesh.Gold : new Color(.58f, .56f, .52f), 1 - Mathf.Clamp01(contactAge / .38f));
         }
 

@@ -8,6 +8,7 @@ namespace MidnightMusicRoom
     {
         FreeRhythmCombatController game;
         Material goldInk,blueInk;
+        MaterialPropertyBlock anticipationTint;
         readonly LineRenderer[] wave=new LineRenderer[6];
         readonly Vector3[] samples=new Vector3[25];
         LineRenderer preparation;
@@ -22,7 +23,7 @@ namespace MidnightMusicRoom
         public static AttackPhaseLight Create(Transform parent,FreeRhythmCombatController owner,float bodyScale)
         {
             var obj=new GameObject("AttackPhraseLight");obj.transform.SetParent(parent,false);
-            var f=obj.AddComponent<AttackPhaseLight>();f.game=owner;f.scale=Mathf.Clamp(bodyScale,.55f,1.8f);
+            var f=obj.AddComponent<AttackPhaseLight>();f.game=owner;f.anticipationTint=new MaterialPropertyBlock();f.scale=Mathf.Clamp(bodyScale,.55f,1.8f);
             var shader=Resources.Load<Shader>("MidnightHUD/WorldBeatNotes");
             f.goldInk=new Material(shader){name="PhraseWarmGold"};f.goldInk.SetColor("_Tint",new Color(1.65f,1.13f,.42f,1));
             f.blueInk=new Material(shader){name="PhraseCoolEcho"};f.blueInk.SetColor("_Tint",new Color(.27f,.55f,.77f,1));
@@ -41,19 +42,23 @@ namespace MidnightMusicRoom
             line.receiveShadows=false;line.shadowCastingMode=ShadowCastingMode.Off;line.numCapVertices=2;
             line.startColor=line.endColor=Color.white;return line;
         }
-        internal void Anticipation(Vector3 point,float progress,bool isHeavy)
+        internal void Anticipation(Vector3 point,float progress,bool isHeavy,bool unblockable=false,float secondsToContact=float.PositiveInfinity)
         {
             if(!game.ActiveCamera)return;
-            float p=Mathf.Clamp01(progress),radius=scale*(isHeavy?.17f:.10f)*Mathf.Lerp(1.3f,.72f,p);
+            float p=Mathf.Clamp01(progress);
+            float flash=1-Mathf.Clamp01(Mathf.Abs(secondsToContact-.035f)/.105f);
+            float radius=scale*(unblockable?.24f:isHeavy?.20f:.16f)*Mathf.Lerp(1.25f,.8f,p);
             var q=game.ActiveCamera.transform.rotation;
             for(int i=0;i<samples.Length;i++)
             {
-                float a=Mathf.Lerp(-135,135,i/(float)(samples.Length-1))*Mathf.Deg2Rad;
+                float a=Mathf.Lerp(unblockable?-145:-170,unblockable?145:170,i/(float)(samples.Length-1))*Mathf.Deg2Rad;
                 samples[i]=point+q*new Vector3(Mathf.Cos(a)*radius,Mathf.Sin(a)*radius,0);
             }
             preparation.positionCount=samples.Length;preparation.SetPositions(samples);
-            preparation.startWidth=scale*.002f;preparation.endWidth=scale*(isHeavy?.017f:.010f)*(.45f+.55f*p);
-            float alpha=.16f+.53f*p;preparation.startColor=new Color(1,1,1,0);preparation.endColor=new Color(1,1,1,alpha);
+            preparation.startWidth=scale*(unblockable?.009f:.004f);preparation.endWidth=scale*(.015f+.022f*flash);
+            float alpha=.30f+.35f*p+.32f*flash;preparation.startColor=new Color(1,1,1,unblockable?alpha*.65f:0);preparation.endColor=new Color(1,1,1,alpha);
+            anticipationTint.SetColor("_Tint",unblockable?new Color(2.0f,.16f,.065f,1):Color.Lerp(new Color(1.65f,1.13f,.42f,1),new Color(2.5f,2.25f,1.65f,1),flash));
+            preparation.SetPropertyBlock(anticipationTint);
         }
         internal void ClearAnticipation(){if(preparation)preparation.positionCount=0;}
         internal void Contact(Vector3 point,Vector3 direction,bool isHeavy,bool hit,bool guarded=false,bool addSpark=false,float contactScale=1,bool blueEcho=true)

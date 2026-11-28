@@ -26,8 +26,9 @@ namespace MidnightMusicRoom
             var floorAsset=Resources.Load<Material>("Clockyard/DetailV1/Materials/CYDetail_Floor");
             var wallAsset=Resources.Load<Material>("Clockyard/DetailV1/Materials/CYDetail_Wall");
             if(!floorAsset||!wallAsset)yield break;
-            var floor=new Material(floorAsset){name="CY_E_NeutralSlate",hideFlags=HideFlags.DontSave};
-            floor.SetColor("_BaseColor",new Color(.60f,.62f,.65f));floor.SetFloat("_BumpScale",.48f);owned.Add(floor);
+            var floor=new Material(floorAsset){name="CY_E_DeepBlueSlate",hideFlags=HideFlags.DontSave};
+            // Preserve the original deep-blue floor texture, tint and PBR settings on every E landing.
+            owned.Add(floor);
             var wall=new Material(wallAsset){name="CY_E_NeutralStone",hideFlags=HideFlags.DontSave};
             wall.SetColor("_BaseColor",new Color(.56f,.58f,.61f));wall.SetFloat("_BumpScale",.48f);owned.Add(wall);
             foreach(var renderer in steps.GetComponentsInChildren<MeshRenderer>(true))

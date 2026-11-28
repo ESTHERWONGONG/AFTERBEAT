@@ -12,6 +12,8 @@ namespace MidnightMusicRoom
     {
         FreeRhythmCombatController game;
         FreeCombatHud hud;
+        public bool showCombatInstructionText;
+        CombatActionReadability actionReadability;
         RectTransform canvas;
         TextMeshProUGUI accent, warning, count;
         TextMeshProUGUI counterCue;
@@ -27,11 +29,11 @@ namespace MidnightMusicRoom
         static readonly Color Gold = new Color(1, .82f, .47f);
         public string VisibleAccent => accent && accent.enabled ? accent.text : "";
         public bool GhostVisible { get; private set; }
-        public bool UnblockableVisible => warning && warning.enabled && VisibleThreatKind=="Unblockable";
+        public bool UnblockableVisible => VisibleThreatKind=="Unblockable";
         public string VisibleThreatKind { get; private set; } = "None";
         public int FourthBeatBursts { get; private set; }
         public int CounterBursts { get; private set; }
-        public bool CounterWindowVisible => counterCue && counterCue.enabled;
+        public bool CounterWindowVisible => (counterCue && counterCue.enabled) || (actionReadability && actionReadability.CounterReadyVisible);
         public float CounterWindowFill { get; private set; }
         public bool BossPhaseBannerVisible=>phaseCue&&phaseCue.enabled;
 
@@ -59,6 +61,7 @@ namespace MidnightMusicRoom
 
         void Build()
         {
+            actionReadability=CombatActionReadability.Attach(game);
             var font = Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-SemiBold SDF");
             if (!font) font = TMP_Settings.defaultFontAsset;
             if (font && font.material)
@@ -154,7 +157,7 @@ namespace MidnightMusicRoom
                 phaseCue.rectTransform.anchoredPosition=Vector2.down*(8*Mathf.Exp(-phaseAge*9));
             }
             float age=(float)(now-accentAt);
-            bool reward=age>=0 && age<.85f;
+            bool reward=age>=0 && age<.52f;
             accent.enabled=active && reward;
             if(accent.enabled)
             {
@@ -162,11 +165,11 @@ namespace MidnightMusicRoom
                 var point=accentWorld;
                 accent.enabled=Place(accent.rectTransform,point+Vector3.up*(reward?age*.13f:0));
                 Color hue=message=="PERFECT DODGE"?new Color(.64f,.87f,1):message=="COUNTER"?new Color(1,.94f,.75f):Gold;
-                accent.color=new Color(hue.r,hue.g,hue.b,Mathf.Clamp01((.85f-age)/.24f));
+                accent.color=new Color(hue.r,hue.g,hue.b,Mathf.Clamp01((.52f-age)/.16f));
                 accent.rectTransform.localScale=Vector3.one*(1+.26f*Mathf.Exp(-age*12)-.045f*Mathf.Exp(-Mathf.Pow((age-.15f)/.06f,2)));
             }
             CounterWindowFill=game.CounterWindowFraction;
-            counterCue.enabled=active&&game.CounterAvailable;
+            counterCue.enabled=active&&game.CounterAvailable&&showCombatInstructionText;
             for(int i=0;i<3;i++)
             {
                 counterTracks[i].enabled=counterBars[i].enabled=counterCue.enabled;
@@ -189,14 +192,14 @@ namespace MidnightMusicRoom
             if(incoming!=null)
             {
                 bool red=game.AttackUnblockable(incoming);
-                warning.enabled=Place(warning.rectTransform,incoming.Root.position+Vector3.up*(incoming.Body?incoming.Body.height+.85f:2.4f));
+                warning.enabled=showCombatInstructionText&&Place(warning.rectTransform,incoming.Root.position+Vector3.up*(incoming.Body?incoming.Body.height+.85f:2.4f));
                 warning.text=red?"UNBLOCKABLE\n<size=16>SPACE · DODGE</size>":"PARRY\n<size=16>E · ON THE BEAT</size>";
                 warning.color=red?new Color(1,.29f,.19f,1):Gold;
                 VisibleThreatKind=red?"Unblockable":"Blockable";
                 float urgency=1-Mathf.Clamp01((float)((soonest-now)/game.musicTrack.Interval(incoming.ResolveBeat)));
                 warning.rectTransform.localScale=Vector3.one*(1+.12f*urgency*urgency);
             }
-            count.enabled=active && nearby && !game.EchoActive;
+            count.enabled=showCombatInstructionText && active && nearby && !game.EchoActive;
             if(count.enabled)
             {
                 int beat=(Math.Max(0,game.Clock.CurrentBeat)%4)+1;

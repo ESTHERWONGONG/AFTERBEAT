@@ -1,0 +1,5 @@
+Quaternius Universal Animation Library (Standard), Punch_Jab and Punch_Cross. CC0 1.0.
+https://quaternius.com/packs/universalanimationlibrary.html
+Source original kept under work/open-locomotion-v32/sources.
+Adaptations: Unity Humanoid retarget to existing Xiami native52 skeleton; sampled authored curves; source contact extension aligned to existing DSP contact timing. No generated or authored new poses.
+Guard uses the existing licensed Rodin Boxing clip, not a separate official Parry module.

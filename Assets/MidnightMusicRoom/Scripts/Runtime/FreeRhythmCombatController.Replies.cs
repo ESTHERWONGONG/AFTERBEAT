@@ -427,6 +427,7 @@ namespace MidnightMusicRoom
             int incoming = IncomingGuardBeat();
             if (incoming < 0 || guardAttempt == incoming) return false;
             guardAttempt = incoming;
+            GameplayEvent?.Invoke("GuardAttempt"); // Presentation only; original timing check remains below.
             if (Math.Abs(now - SongAt(incoming)) > musicTrack.timingWindowSeconds)
             {
                 Feedback = "Parry mistimed";

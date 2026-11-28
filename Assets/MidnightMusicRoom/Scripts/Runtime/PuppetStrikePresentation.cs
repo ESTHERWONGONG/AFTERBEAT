@@ -135,7 +135,8 @@ namespace MidnightMusicRoom
             var motion = enemy.PuppetMotion;
             bool preparing=enemy.IsAlive&&enemy.Telegraphing&&!enemy.BossRushActive&&limb&&motion!=null;
             if(preparing)phaseLight.Anticipation(limb.position,
-                Mathf.Clamp01(motion.SourceTime/Mathf.Max(.01f,motion.SelectedContactTime)),enemy.HeavyStrike);
+                Mathf.Clamp01(motion.SourceTime/Mathf.Max(.01f,motion.SelectedContactTime)),enemy.HeavyStrike,
+                game.AttackUnblockable(enemy),(float)(game.musicTrack.BeatTime(enemy.ResolveBeat)-game.Clock.AudioElapsed));
             else phaseLight.ClearAnticipation();
             // Native motion owns the arc; the existing samples become a short fading wake afterwards.
             bool swinging = enemy.IsAlive && motion != null && (motion.State=="Windup" || motion.State=="Attack" || motion.State=="BossJumpAttack")

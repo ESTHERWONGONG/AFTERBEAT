@@ -52,7 +52,8 @@ namespace MidnightMusicRoom
             b.Facade(P(new Vector3((connected?18:14) * cellSize, 0, (connected?14.55f:12.55f) * cellSize))+(connected?ClockyardBossHallLayout.ExitShift:Vector3.zero), 0, 7.2f, 10.8f);
             if (connected)
             {
-                var middleGate=b.Exit(P(new Vector3(10.5f*cellSize,0,10*cellSize)),90);
+                // The threshold arch has a 3.2m opening and a 4.27m inner crown.
+                var middleGate=b.Exit(P(new Vector3(10.5f*cellSize,0,10*cellSize)),90,3.18f,4.24f,.10f);
                 middleGate.transform.parent.name="04_ThresholdDoors";
             }
             var sideGate=b.Exit(P(new Vector3((connected?19:15) * cellSize, 0, (connected?14.38f:12.38f) * cellSize))+(connected?ClockyardBossHallLayout.ExitShift:Vector3.zero), 0);
@@ -283,6 +284,7 @@ namespace MidnightMusicRoom
                     FlatCloth(cloth,dims.x*.5f,dims.y*.85f,linen,false);
                 }
                 var collider=g.gameObject.AddComponent<BoxCollider>();collider.center=Vector3.up*dims.y*.5f;collider.size=dims;
+                ClockyardRodinLanterns.PlaceTable(g,dims);
                 CandleCluster(pos+Quaternion.Euler(0,yaw,0)*new Vector3(-dims.x*.28f,dims.y+.02f,0),3);
                 var letter=Cube("SealedLetter",g,new Vector3(dims.x*.20f,dims.y+.09f,-dims.z*.10f),new Vector3(.42f,.025f,.29f),wax);
                 letter.transform.localRotation=Quaternion.Euler(0,18,0);
@@ -323,6 +325,7 @@ namespace MidnightMusicRoom
                 var f=PrimitiveFactory.Create("LightCore",PrimitiveType.Sphere,g,new Vector3(0,-1.02f,0),new Vector3(.11f,.23f,.11f),flame);
                 var light=Point("LanternLight",g,new Vector3(0,-1.02f,0),Gold,2.2f,5.2f);
                 beat.Sway(g,Vector3.forward,4f,2);beat.Flame(f.transform,light);
+                ClockyardRodinLanterns.ReplaceHanging(g);
             }
 
             public void CandleCluster(Vector3 pos,int count)
@@ -338,25 +341,26 @@ namespace MidnightMusicRoom
                 Point("VotiveWarmPool",lights,pos+Vector3.up*.5f,Gold,2.3f,3.4f);
             }
 
-            public Renderer Exit(Vector3 pos,float yaw)
+            public Renderer Exit(Vector3 pos,float yaw,float width=2.2f,float height=3.3f,float leafAllowance=0)
             {
                 var g=Group("06_WarmExit",props);g.localPosition=pos;g.localRotation=Quaternion.Euler(0,yaw,0);
                 if(Resources.Load<GameObject>("Clockyard/Models/M03_door_left")!=null)
                 {
                     for(int side=-1;side<=1;side+=2)
                     {
-                        var hinge=Group(side<0?"DoorLeft_HingePivot":"DoorRight_HingePivot",g);hinge.localPosition=Vector3.right*side*1.1f;
-                        var leaf=Group("Leaf_NormalizedCenter",hinge);leaf.localPosition=Vector3.right*-side*.55f;
+                        var hinge=Group(side<0?"DoorLeft_HingePivot":"DoorRight_HingePivot",g);hinge.localPosition=Vector3.right*side*(width*.5f);
+                        var leaf=Group("Leaf_NormalizedCenter",hinge);leaf.localPosition=Vector3.right*-side*(width*.25f);
                         if(side>0)leaf.localScale=new Vector3(-1,1,1);
-                        Model("M03_door_left",leaf,new Vector3(1.1f,3.3f,.16f));
+                        // Seat the timber edge behind the jamb; decorative hinges extend the mesh bounds.
+                        Model("M03_door_left",leaf,new Vector3(width*.5f+leafAllowance,height,.16f));
                     }
                 }
                 else
                 {
-                    Cube("DoorBody",g,new Vector3(0,1.65f,.07f),new Vector3(2.2f,3.3f,.12f),wood);
-                    for(int i=-1;i<=1;i++)Cube("DoorBoards",g,new Vector3(i*.62f,1.6f,-.02f),new Vector3(.045f,3.1f,.05f),metal);
+                    Cube("DoorBody",g,new Vector3(0,height*.5f,.07f),new Vector3(width,height,.12f),wood);
+                    for(int i=-1;i<=1;i++)Cube("DoorBoards",g,new Vector3(i*.62f*(width/2.2f),1.6f*(height/3.3f),-.02f),new Vector3(.045f,height-.2f,.05f),metal);
                 }
-                var panel=Cube("FreeExit_WarmGoal",g,new Vector3(0,1.65f,-.09f),new Vector3(.035f,3.3f,.035f),Mat("CY_ExitReactivePanel",Gold,1.1f)).GetComponent<Renderer>();
+                var panel=Cube("FreeExit_WarmGoal",g,new Vector3(0,height*.5f,-.09f),new Vector3(.035f,height,.035f),Mat("CY_ExitReactivePanel",Gold,1.1f)).GetComponent<Renderer>();
                 Point("ExitWarmPool",lights,pos+new Vector3(.6f,1.6f,-.5f),Gold,5,4.5f);
                 CandleCluster(pos+new Vector3(-1.3f,.08f,-.3f),3);return panel;
             }
