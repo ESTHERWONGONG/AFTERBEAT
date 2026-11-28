@@ -33,7 +33,7 @@ namespace MidnightMusicRoom
             edge.transform.SetParent(root,false);Stretch((RectTransform)edge.transform);
             vitalityEdge=edge.AddComponent<LowVitalityEdgeGraphic>();vitalityEdge.raycastTarget=false;
             edge.transform.SetAsFirstSibling();
-            var clip=Resources.Load<AudioClip>("MidnightHUD/Audio/LowVitalityHeartbeat");
+            var clip=Resources.Load<AudioClip>("MidnightHUD/Audio/LowVitalityHeartbeatLoud");
             for(int i=0;i<heartbeatSources.Length;i++)
             {
                 var node=new GameObject("LowVitalityHeartbeat"+i);node.transform.SetParent(root,false);
@@ -55,7 +55,8 @@ namespace MidnightMusicRoom
             float severity=Mathf.Clamp01((.4f-fraction)/.30f);LowVitalitySeverity=severity;
             if(!vitalityAudioMix&&chargeSource)vitalityAudioMix=chargeSource.GetComponent<RhythmAudio>();
             float mix=vitalityAudioMix?vitalityAudioMix.SfxGain:.45f;
-            float volume=Mathf.Clamp01(mix*Mathf.Lerp(.66f,1.15f,severity));
+            // Amplify only the heartbeat; preserve the SFX slider and mute.
+            float volume=Mathf.Clamp01((mix/.45f)*Mathf.Lerp(.9f,1f,severity));
             foreach(var source in heartbeatSources)
                 if(source)source.volume=mix<=0?0:Mathf.MoveTowards(source.volume,volume,elapsed*2+.001f);
 

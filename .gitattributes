@@ -1,2 +1,3 @@
-# Only the large intro video is managed by Git LFS; Unity .meta files remain regular Git files.
+# Keep the existing intro video and new V43 dynamic stems in Git LFS; Unity .meta files stay regular Git files.
 Assets/StreamingAssets/AfterbeatStoryIntro.mp4 filter=lfs diff=lfs merge=lfs -text
+Assets/MidnightMusicRoom/Audio/Music/DynamicV43/*.wav filter=lfs diff=lfs merge=lfs -text

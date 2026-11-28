@@ -1,0 +1,206 @@
+{
+  "project": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/outputs/MidnightMusicRoom",
+  "scene": "FreeCombatPrototype",
+  "tasks": [
+    {
+      "task": "TASK 01",
+      "passed": true,
+      "assertions": 51,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/task01.json",
+      "scope": "Real tutorial before fixtures. Actual public O/P/E/Space and DSP; damage comes through live controller and real CC contact. Declared fixtures: target HP100, placements/floor, deferred enemy schedules, forced single real windup for defence. No judgement/clock/reward injection. Stop before normal play.",
+      "error": null
+    },
+    {
+      "task": "TASK 02",
+      "passed": true,
+      "assertions": 30,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/task02.json",
+      "scope": "Real tutorial before fixtures. Actual public O/P/E/Space and DSP; damage comes through live controller and real CC contact. Declared fixtures: target HP100, placements/floor, deferred enemy schedules, forced single real windup for defence. No judgement/clock/reward injection. Stop before normal play.",
+      "error": null
+    },
+    {
+      "task": "TASK 03",
+      "passed": true,
+      "assertions": 23,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/task03.json",
+      "scope": "Targeted real-input fixtures: selected mapped wave drops at courtyard, declared actor placement/floor/suppressed inter-case scheduling and timed single windups. Boss half-HP setup crosses threshold through actual O. No phase, counter or damage-result injection. Rush/Slam and wall use native driver/CC. Not an uninterrupted full-level run.",
+      "error": null
+    },
+    {
+      "task": "TASK 04",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/phrase/result.json",
+      "scope": "Public movement/O/P/E/Space in an advancing real FreeCombatPrototype from RestartRun; HP100 target fixtures only so the introductory puppets survive two finishers; no clock, stage, enemy pose, attack scheduling or physics injection. Camera angles are public input equivalents. Existing fallback music remains unchanged. Automated input, not human/native input.",
+      "error": null
+    },
+    {
+      "task": "TASK 05",
+      "passed": true,
+      "assertions": 23,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/boss/task05.json",
+      "scope": "Targeted real-input fixtures: selected mapped wave drops at courtyard, declared actor placement/floor/suppressed inter-case scheduling and timed single windups. Boss half-HP setup crosses threshold through actual O. No phase, counter or damage-result injection. Rush/Slam and wall use native driver/CC. Not an uninterrupted full-level run.",
+      "error": null
+    },
+    {
+      "task": "连续全关",
+      "passed": true,
+      "assertions": 31,
+      "evidence": "/Users/huangszehan/Documents/Codex/2026-11-22/unity-ai-native-1-20-30/work/combat-polish-v42/actual/whole-level/result.json",
+      "scope": "Public movement/O/P/E/Space in an advancing real FreeCombatPrototype from RestartRun; no HP, clock, stage, enemy pose, attack scheduling or physics injection. Camera angles are public input equivalents. Existing fallback music remains unchanged. Automated input, not human/native input.",
+      "error": null
+    }
+  ],
+  "wholeLevel": {
+    "status": "passed",
+    "seconds": 210.94246741599636,
+    "frames": 18694,
+    "health": 10,
+    "kills": 5,
+    "contacts": 128,
+    "ghosts": 1,
+    "counters": 7,
+    "phases": 1,
+    "FinisherCount": 10,
+    "BestChain": 7
+  },
+  "files": [
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/UI/CombatPhrasePresentation.cs",
+      "before": "ca9ef0a918b0336593cea801bdb2289aaf013a99b896b4cfe7c435ab4f8eaacd",
+      "after": "24e086823b867687402fd4ccbd91b1c8640e1cc312a68a75324a5077da2c47f6"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/UI/MidnightHudPresentation.Combo.cs",
+      "before": "e56bc3883c364fd35946ba19ea8bdc973ab68df77b427a985a2c531d2e1d5503",
+      "after": "ac17dc63180d01dea424ffd1a7b0664b6ab2d4513d069f19cf7e4e9c49764393"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/UI/CombatPerformancePresentation.cs",
+      "before": "8dbfa1b78e7fdf49b767e93e3ce1ae0c3d2fa2d87eabbc77281bd41a767326e2",
+      "after": "55f4585f5e1386690f7950f749809392898176fa0288be5d4fbd449e100b74ce"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Core/CombatPerformanceRules.cs",
+      "before": "37d2470142304cc54ce31cef138f26664e255ff0b2f22910e6683f50d637a141",
+      "after": "fd3b2a590334bad4910ad1f8c63d20464547ae1d2abb367b6615b3694fb55d23"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.cs",
+      "before": "bba8d43812478e0956c44706c2529f4b82bbbe39a7f116eadeddebc43143bc2d",
+      "after": "93a6032f722bbd8f06b037f32b9e92e1279d9ab022dcb95f233714a833ce8740"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/WorldContactJudgment.Guard.cs",
+      "before": "087db8355e4844dd52241fbea10148a5b997ad12e5b020fabbc1193572621ed2",
+      "after": "225b67dc4f8c98017af3f7cc141a58d19e1e13877d640c55a4493c89e6f59b8f"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.cs",
+      "before": "f5b531ba0e241553e7227a5ccd7dabe74e92afd819cb5194ab92d68277848e2a",
+      "after": "9327a2be5230dc810dd768173eb74bb48b35f7ae6579330c42a79a2580c0735a"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.Performance.cs",
+      "before": "c0849554b4075b3fdb61fddfe05c9b65bcf9ae4bfb1218cb4eedb07ff767e56d",
+      "after": "8b8463e876a14c30cc1919ae9f99299a21e3128f2f09c6c5667864d5b7e84324"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/PuppetStrikePresentation.cs",
+      "before": "22db27b7171c80ff00369afcb5fb593fe1a79f9c8ed7163cc0d82e3a07f7ef29",
+      "after": "8fbf15d5b47468c086d761f1df7123f3cfbf3cbedf6b059b2b4f1a2135406dc8"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/PlayerBossLaunchMotion.cs",
+      "before": "b2f391b7e9fc162b3601555ed5b069081b2e380467cb12a6594b61184bb92035",
+      "after": "14fe84e955c280a5f212ea2f980a0a6a378cb9051510740ab162fd29c86fc550"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/EnemyAttackScoreWarning.cs",
+      "before": "8e7deeee568c9ea60567529a1cf9bdbf5cf3481d5db424b0aa07c7d28ff08fd8",
+      "after": "68a2c93a2dae78c375f8d554b93658fc7cd037210260281205c8dc893306883c"
+    },
+    {
+      "path": "Assets/MidnightHUD/Resources/MidnightHUD/EnemyAttackScore.shader",
+      "before": "0aa2cc41e4144e687a153d9e8b87e50f477d78c89c1343d7d93b9fd9c5950de8",
+      "after": "932d474cf88eee210e3981dfb5aa5618f59c47fd7cc98678c82abbfeb09c3777"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.Accents.cs",
+      "before": null,
+      "after": "385a4b7dd91ad5d4f6f59dbd077e07b5ce83ff8be85d14cc7b6e8b7021ddb787"
+    },
+    {
+      "path": "Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.Accents.cs.meta",
+      "before": null,
+      "after": "f6533cd99e97f42de79cc4ffa4d24fe1cf23cb0bc0c1e5f16bd1fb1b12b2b865"
+    }
+  ],
+  "protection": {
+    "trackedBaselineFiles": 267,
+    "unchanged": 255,
+    "changed": [
+      "Assets/MidnightMusicRoom/Scripts/UI/CombatPhrasePresentation.cs",
+      "Assets/MidnightMusicRoom/Scripts/UI/MidnightHudPresentation.Combo.cs",
+      "Assets/MidnightMusicRoom/Scripts/UI/CombatPerformancePresentation.cs",
+      "Assets/MidnightMusicRoom/Scripts/Core/CombatPerformanceRules.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/WorldContactJudgment.Guard.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.Performance.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/PuppetStrikePresentation.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/PlayerBossLaunchMotion.cs",
+      "Assets/MidnightMusicRoom/Scripts/Runtime/EnemyAttackScoreWarning.cs",
+      "Assets/MidnightHUD/Resources/MidnightHUD/EnemyAttackScore.shader"
+    ],
+    "missing": [],
+    "RhythmAudioUnchanged": true,
+    "BeatClockUnchanged": true,
+    "sceneGitDiff": ""
+  },
+  "musicSprint": "Frozen; original code and assets retained",
+  "editorMuted": true,
+  "nativeBuild": false,
+  "humanPlaytest": false,
+  "audioListening": false,
+  "screenshots": "Unedited Unity GPU captures; wall test is a declared collision fixture, Boss phase and victory are natural full-level route captures.",
+  "remainingIssues": [
+    "Close Boss camera can still approach and make models transparent; follow rig was outside this change.",
+    "Human playtest and listening pending; editor master mute remains enabled.",
+    "No native build or canonical App replacement in this task."
+  ],
+  "editorFinal": {
+    "playing": false,
+    "compiling": false,
+    "updating": false,
+    "scene": "FreeCombatPrototype",
+    "dirty": false,
+    "mute": true,
+    "background": true
+  },
+  "consoleFinal": {
+    "entries": [],
+    "cursor": 4,
+    "session": "d91d9c3baea94b8795c77aad7bd59f09",
+    "returned": 0,
+    "dropped": false,
+    "reset": false,
+    "counts": {
+      "error": 4,
+      "warn": 0,
+      "log": 0
+    },
+    "groundTruth": {
+      "sampledUtc": "2026-11-28T13:43:02.421148Z",
+      "ageMs": 154,
+      "compilationFailed": false,
+      "compiling": false,
+      "consoleErrors": 0,
+      "consoleWarnings": 0,
+      "consoleLogs": 0,
+      "seeded": true
+    }
+  },
+  "autoTick": false,
+  "runInBackgroundOverride": false
+}

@@ -30,7 +30,7 @@ namespace MidnightMusicRoom
         readonly Burst[] pool = new Burst[12];
         int nextBurst, combo;
         double lastHit = -100, impulseAt = -100;
-        float impulse, impulseSign;
+        float impulse, impulseSign, impulseDuration = .14f;
         LineRenderer ribbon, resonance;
         readonly Vector3[] arcPoints = new Vector3[17];
         Vector3 resonanceFrom, resonanceTo, resonanceSide;
@@ -94,6 +94,7 @@ namespace MidnightMusicRoom
             guardEcho = MakeGuardEcho();
             contactCore = MakeStarburst(4,.38f);
             PrepareDirectionalSparks();
+            PrepareAccentWaves();
             phaseLight=AttackPhaseLight.Create(transform,game,1);
             for (int i=0; i<pool.Length; i++)
             {
@@ -148,13 +149,13 @@ namespace MidnightMusicRoom
             if(killed)DefeatsPresented++;
         }
 
-        public void Strike(Enemy enemy, Vector3 contactPoint, Vector3 direction, bool heavy, bool powered, bool beatHit, bool killed, int comboStep, bool onBeat=true, bool perfect=false,bool countContact=true)
+        public void Strike(Enemy enemy, Vector3 contactPoint, Vector3 direction, bool heavy, bool powered, bool beatHit, bool killed, int comboStep, bool onBeat=true, bool perfect=false,bool countContact=true,bool fourth=false,bool counter=false)
         {
             double now = game.Clock.AudioElapsed;
             if (now - lastHit > ChainSeconds()) combo = 0;
             LastStrikeOnBeat=onBeat;LastStrikePerfect=onBeat&&perfect;
             LastStrikeRewardGain=onBeat?(perfect?1.25f:1f):.55f;
-            LastStrikeRadiusScale=onBeat?1:.65f;LastStrikeWave=onBeat;
+            LastStrikeRadiusScale=onBeat?(powered?1.38f:perfect?1.16f:1):.65f;LastStrikeWave=onBeat;
             if(onBeat){combo=game.Rules.CurrentChain;lastHit=now;}else{combo=0;lastHit=-100;hud.ClearCombo();}
             if(countContact)ContactCount++;
             // Reserve the strongest silhouette for the actual finishing Beat Hit or a kill.
@@ -180,8 +181,8 @@ namespace MidnightMusicRoom
             // A brief sharp centre plus a separated fine arc reads as struck brass, not dense fog.
             if(onBeat)Emit(spark, direction, scale*(accentHit ? .24f : heavy ? .19f : .13f),
                 accentHit ? .105f : heavy ? .085f : .065f, ContactGlint, contactCore,LastStrikeRewardGain);
-            if(onBeat && (heavy || accentHit))
-                Emit(spark,direction,scale*(accentHit ? .69f : .52f),
+            if(onBeat && (heavy || accentHit || powered))
+                Emit(spark,direction,scale*(accentHit ? .69f : powered ? .82f : .52f),
                     accentHit ? .27f : .21f,new Color(1.65f,1.16f,.37f,.58f),guardEcho);
             if (onBeat && beatHit)
             {
@@ -203,12 +204,15 @@ namespace MidnightMusicRoom
                 var afterglint = killed ? spark + Vector3.up*height*.065f : spark;
                 Emit(afterglint, -direction, .42f*scale, tail, ContactGlint, silhouette);
             }
-            float kick=onBeat?(beatHit?(perfect?1.28f:1.04f):killed?1:heavy?.63f:.24f)*(perfect?1.12f:1):(heavy?.055f:.025f);
+            float kick=onBeat?(powered?1.05f:beatHit?(perfect?1.28f:1.04f):killed?1:heavy?.63f:.24f)*(perfect?1.12f:1):(heavy?.055f:.025f);
             Kick(kick,direction);
+            PresentContactAccent(enemy,contactPoint,direction,onBeat&&fourth,onBeat&&counter);
             if(onBeat)
             {
                 var sound=cymbal?brass:snare||conductor?drum:wood;
-                accent.PlayOneShot(sound,heavy||accentHit?.30f:.20f);
+                accent.PlayOneShot(sound,(heavy||accentHit?.30f:.20f)*(perfect?1.16f:1));
+                if(perfect)accent.PlayOneShot(brass,.055f);
+                if(powered)accent.PlayOneShot(drum,.15f);
                 accent.PlayOneShot(heavy?heavyKnuckle:lightKnuckle,heavy?.16f:.11f);
                 LastStrikeSound=perfect?"WoodBrassFifth":"WoodBrassBell";
                 if(killed||beatHit)
@@ -230,9 +234,7 @@ namespace MidnightMusicRoom
         public void Wall(Vector3 point, Vector3 direction)
         {
             WallImpactCount++;
-            Emit(point, -direction, .42f, .2f, MainGold);
-            accent.PlayOneShot(wood,.5f);
-            Kick(.63f, direction);
+            PresentWallAccent(point,direction);
         }
 
         float ChainSeconds() => (float)(4 * game.musicTrack.Interval(Math.Max(0, game.Clock.CurrentBeat)));
@@ -267,9 +269,10 @@ namespace MidnightMusicRoom
 
         public void IncomingImpulse(float degrees, Vector3 direction) => Kick(degrees, direction);
 
-        void Kick(float amplitude, Vector3 direction)
+        void Kick(float amplitude, Vector3 direction, float duration = .14f)
         {
             impulse = amplitude;
+            impulseDuration = duration;
             impulseSign = game.ActiveCamera && Vector3.Dot(game.ActiveCamera.transform.right,direction)<0 ? -1 : 1;
             impulseAt = game.Clock.AudioElapsed;
         }
@@ -277,6 +280,8 @@ namespace MidnightMusicRoom
         void OnEvent(string message)
         {
             hud?.NotifyFeedbackEvent(message,game.Clock.AudioElapsed);
+            PresentDefenceAccent(message);
+            if(message=="BossPhaseTwo") PresentBossPhaseAccent();
             if(message=="Paused")accent.Pause();
             else if(message=="Resumed")accent.UnPause();
             if (message == "Restart")
@@ -284,6 +289,7 @@ namespace MidnightMusicRoom
                 combo = ContactCount = DefeatsPresented = WallImpactCount = TrailSamples = 0;
                 lastHit = impulseAt = resonanceAt = -100;
                 phaseLight.ResetLights();
+                ResetAccentWaves();
                 resonance.positionCount=0;
                 foreach (var b in pool) b.renderer.enabled = false;
                 ClearStroke();
@@ -307,6 +313,8 @@ namespace MidnightMusicRoom
         {
             if (!game || game.Clock == null) return;
             bool playing = game.HasStarted && !game.Paused && !game.Rules.Dead && !game.Rules.Won;
+            TickAccentWaves(playing);
+            if(playing) TickPlayerWallAccent();
             if (!playing)
             {
                 if (!game.Paused) { phaseLight.ResetLights(); resonance.positionCount=0; ClearStroke(); foreach(var b in pool)b.renderer.enabled=false; }
@@ -318,10 +326,10 @@ namespace MidnightMusicRoom
             if (combo>0 && now-lastHit>ChainSeconds()) { combo=0; hud.ClearCombo(); }
             float age=(float)(now-impulseAt);
             CameraKickDegrees = 0;
-            if (age>=0 && age<.14f && game.ActiveCamera && game.CameraRig && !game.CameraRig.Paused)
+            if (age>=0 && age<impulseDuration && game.ActiveCamera && game.CameraRig && !game.CameraRig.Paused)
             {
                 // The follow rig writes an absolute pose before this additive rotation each frame.
-                CameraKickDegrees = impulse * Mathf.Cos(age*44) * (1 - Mathf.SmoothStep(0,1,age/.14f));
+                CameraKickDegrees = impulse * Mathf.Cos(age*(impulseDuration>.15f?28:44)) * (1 - Mathf.SmoothStep(0,1,age/impulseDuration));
                 game.ActiveCamera.transform.rotation *= Quaternion.Euler(-CameraKickDegrees*.58f,0,CameraKickDegrees*.77f*impulseSign);
             }
             phaseLight.Tick();
@@ -403,7 +411,7 @@ namespace MidnightMusicRoom
             else phaseLight.ClearAnticipation();
             var poseTimes=heavy?motion.heavyKickTimes:motion.boxingTimes;
             float source=heavy?motion.HeavyKickSourceTime:motion.BoxingSourceTime;
-            float strike=heavy?(game.PoweredAttackActive?motion.poweredKickStrikeSeconds:motion.heavyKickStrikeSeconds):
+            float strike=heavy?(motion.HeavyKickPowered?motion.poweredKickStrikeSeconds:motion.heavyKickStrikeSeconds):
                 plan.SequenceStep==2?.105f:.145f;
             float recovery=Mathf.InverseLerp(poseTimes.y,poseTimes.z,source);
             float followThrough=heavy?.47f:.83f;
@@ -615,6 +623,7 @@ namespace MidnightMusicRoom
             if(wood)Destroy(wood);if(brass)Destroy(brass);if(drum)Destroy(drum);if(cadence)Destroy(cadence);
             if(cymbalRelease)Destroy(cymbalRelease);if(conductorRelease)Destroy(conductorRelease);
             DisposeDirectionalSparks();
+            DisposeAccentWaves();
             if(contactCore)Destroy(contactCore);if(lightKnuckle)Destroy(lightKnuckle);if(heavyKnuckle)Destroy(heavyKnuckle);
         }
     }

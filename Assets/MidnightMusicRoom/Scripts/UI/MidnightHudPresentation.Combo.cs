@@ -132,7 +132,7 @@ namespace MidnightMusicRoom
             {
                 spec = new ComboLayoutSpec
                 {
-                    width = 390, fontSize = 64, rise = .36f, dip = .15f, entrySeconds = .19f,
+                    width = 390, fontSize = 64, rise = .36f, dip = .10f, entrySeconds = .15f,
                     home = new Vector2(-halfCanvas + 282, canvasHeight * (.5f - target.anchorMin.y))
                 };
             }
@@ -210,35 +210,25 @@ namespace MidnightMusicRoom
             ApplyComboPose(0, pose, 1);
 
             Vector2 digitEntry;
-            Vector2 digitExit;
             float digitPop = 1 + .13f * entryFlash + .10f * milestoneAccent;
             if (comboLayout == ComboLayout.LeftMiddle)
             {
                 digitEntry = new Vector2(34 * enterRemaining, 0);
-                digitExit = new Vector2(-28 * enter, 0);
             }
             else if (comboLayout == ComboLayout.RingSide)
             {
                 digitEntry = new Vector2(0, -26 * enterRemaining);
-                digitExit = new Vector2(0, 26 * enter);
             }
             else
             {
                 digitEntry = Vector2.zero;
-                digitExit = Vector2.zero;
                 digitPop = 1 + .13f * entryFlash;
             }
             var color = Color.Lerp(Gold, Color.white, glow * .62f);
             color.a = pose.opacity;
             ApplyComboNumber(comboValue, pose, digitEntry, digitPop, color);
-            bool previousVisible = comboLayout != ComboLayout.UpperLeft && previousComboCount > 0 && enter < 1;
-            outgoingComboValue.enabled = previousVisible;
-            if (previousVisible)
-            {
-                // The departing count is a brief trace, never a second legible score.
-                color.a = pose.opacity * .12f * Tail(entryAge, .12f);
-                ApplyComboNumber(outgoingComboValue, pose, digitExit, 1 - enter * .08f, color);
-            }
+            // Keep the wordmark's motion echoes, but never display two readable counts.
+            outgoingComboValue.enabled = false;
 
             for (int i = 1; i <= 2; i++)
             {

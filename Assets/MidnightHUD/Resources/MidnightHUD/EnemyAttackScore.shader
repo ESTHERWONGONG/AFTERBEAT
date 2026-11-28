@@ -5,6 +5,7 @@ Shader "MidnightMusicRoom/EnemyAttackScore"
         _Engraving ("Impact score (copper, brass, blue, scattered light)", 2D) = "black" {}
         _Score ("Approach, downbeat, instrument, bearing", Vector) = (0,0,0,0)
         _Footprint ("Sector enabled, half angle radians", Vector) = (0,0,0,0)
+        _ThreatTint ("Blockable gold / unblockable red", Color) = (1.6,1.02,.28,1)
     }
     SubShader
     {
@@ -24,6 +25,7 @@ Shader "MidnightMusicRoom/EnemyAttackScore"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Score;
                 float4 _Footprint;
+                float4 _ThreatTint;
             CBUFFER_END
             Varyings Vert(Attributes i)
             {
@@ -49,7 +51,7 @@ Shader "MidnightMusicRoom/EnemyAttackScore"
                 half4 mark=SAMPLE_TEXTURE2D(_Engraving,sampler_Engraving,aligned/2.26+.5);
                 float t=saturate(_Score.x);
                 float peak=smoothstep(.69,.92,t);
-                float release=1-.52*smoothstep(.945,1,t);
+                float release=1;
                 float power=(.81+.44*t+.76*peak+.10*_Score.y)*release;
                 float angle=atan2(aligned.x,aligned.y)/TWO_PI;
                 float head=.08+.76*t;
@@ -73,6 +75,9 @@ Shader "MidnightMusicRoom/EnemyAttackScore"
                 half edge=(1-smoothstep(.989,1,radius))*sector;
                 half filament=(spoke+outline)*(.60+.54*t+.26*_Score.y);
                 rgb+=half3(2.1,1.55,.76)*filament;
+                // Instrument engraving controls detail; attack affordance owns the hue.
+                // Mixed blue/gold/copper channels must not disguise an unblockable strike.
+                rgb=_ThreatTint.rgb*min(1.25,max(rgb.r,max(rgb.g,rgb.b))*.48);
                 half alpha=saturate(.92*copper+.93*gold+.87*enamel+.41*aura+.36*sparkle+filament*.72)*edge;
                 rgb*=edge;
                 return half4(rgb,alpha);

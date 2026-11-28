@@ -1,0 +1,833 @@
+--- a/Assets/MidnightMusicRoom/Scripts/UI/CombatPhrasePresentation.cs
++++ b/Assets/MidnightMusicRoom/Scripts/UI/CombatPhrasePresentation.cs
+@@ -9,6 +9,7 @@
+     public sealed class CombatPhrasePresentation : MonoBehaviour
+     {
+         const int MaxLinks = 6;
++        const float BeatHitCelebrationSeconds = .50f;
+         RectTransform canvasRoot, phraseRoot, cueRoot, inputRoot;
+         CanvasGroup phraseGroup, cueGroup, inputGroup;
+         TextMeshProUGUI phraseTitle, inputGrade, contactGrade, queueLabel, cueKey, cueTitle;
+@@ -109,7 +110,7 @@
+                 cueWorld = recipient.position + Vector3.up * recipientHeight;
+                 cueOpened = now; cueTarget = game.BeatHitTargetSongTime; cueSerial++;
+                 successAt = failureAt = -100;
+-                cueTitle.text = "BEAT HIT"; cueKey.text = "O";
++                cueTitle.text = "BEAT HIT\n<size=12>O · WHEN RINGS MEET</size>"; cueKey.text = "O";
+             }
+             else if (name == "BeatHit") StartSuccess(now);
+             else if (name == "BeatHitMiss")
+@@ -237,7 +238,7 @@
+         {
+             bool pending = game.BeatHitPending && recipient;
+             float successAge = (float)(now - successAt), failureAge = (float)(now - failureAt);
+-            bool success = successAge >= 0 && successAge < .42f;
++            bool success = successAge >= 0 && successAge < BeatHitCelebrationSeconds;
+             bool failure = failureAge >= 0 && failureAge < .22f;
+             BeatHitBurstVisible = success;
+             if (!pending && !success && !failure) { cueGroup.alpha = 0; return; }
+@@ -254,17 +255,23 @@
+             var canvas = canvasRoot.GetComponentInParent<Canvas>();
+             Camera uiCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRoot, point, uiCamera, out var local)) { cueGroup.alpha = 0; return; }
++            float unit = Mathf.Min(canvasRoot.rect.height / 900f, canvasRoot.rect.width / 800f);
++            // Keep both circles AND the instruction readable near the viewport edge.
++            // This only shifts the overlay; the recipient and DSP hit target are untouched.
++            Rect safe = canvasRoot.rect;
++            local.x = Mathf.Clamp(local.x, safe.xMin + 130 * unit, safe.xMax - 130 * unit);
++            local.y = Mathf.Clamp(local.y, safe.yMin + 120 * unit, safe.yMax - 170 * unit);
+             cueRoot.anchoredPosition = local;
+-            cueRoot.localScale = Vector3.one * Mathf.Min(canvasRoot.rect.height / 900f, canvasRoot.rect.width / 800f);
++            cueRoot.localScale = Vector3.one * unit;
+             cueGroup.alpha = 1;
+             CueConvergence = Mathf.Clamp01((float)((now - cueOpened) / Math.Max(.001, cueTarget - cueOpened)));
+             float targetAge = (float)(now - cueTarget);
+             // White coincidence is just a timing target. Gold sparks require the actual damage event.
+             float coincidence = pending ? Mathf.Clamp01(1 - Mathf.Abs(targetAge) / .065f) : 0;
+-            rings.SetCue(CueConvergence, coincidence, success ? successAge / .42f : -1, failure ? failureAge / .22f : -1);
++            rings.SetCue(CueConvergence, coincidence, success ? successAge / BeatHitCelebrationSeconds : -1, failure ? failureAge / .22f : -1);
+             cueKey.enabled = pending;
+             cueTitle.color = LessonGoldMesh.Alpha(success ? LessonGoldMesh.Pale : LessonGoldMesh.Gold,
+-                success ? 1 - Mathf.SmoothStep(0, 1, successAge / .42f) : failure ? 1 - failureAge / .22f : .93f);
++                success ? 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, BeatHitCelebrationSeconds, successAge)) : failure ? 1 - failureAge / .22f : 1);
+         }
+ 
+         public void ResetPresentation()
+@@ -312,7 +319,7 @@
+             cueGroup = cueRoot.gameObject.AddComponent<CanvasGroup>(); cueGroup.interactable = cueGroup.blocksRaycasts = false;
+             rings = cueRoot.gameObject.AddComponent<BeatHitConvergenceGraphic>(); rings.raycastTarget = false;
+             cueKey = Label("BeatHitKey", cueRoot, Vector2.zero, new Vector2(64, 64), "O", 34, font, TextAlignmentOptions.Center, true);
+-            cueTitle = Label("BeatHitLabel", cueRoot, new Vector2(0, 130), new Vector2(240, 30), "BEAT HIT", 18, font, TextAlignmentOptions.Center, true);
++            cueTitle = Label("BeatHitLabel", cueRoot, new Vector2(0, 135), new Vector2(240, 50), "BEAT HIT", 18, font, TextAlignmentOptions.Center, true);
+             // Bright world lights may sit behind the cue. Own this small outline material;
+             // the shared font, original Combo material, and every other label stay unchanged.
+             if (cueTitle.fontSharedMaterial)
+@@ -322,7 +329,9 @@
+                 cueTitleMaterial.SetFloat("_OutlineWidth", .16f);
+                 cueTitleMaterial.EnableKeyword("OUTLINE_ON");
+                 cueTitle.fontSharedMaterial = cueTitleMaterial;
++                cueKey.fontSharedMaterial = cueTitleMaterial;
+                 cueTitle.UpdateMeshPadding();
++                cueKey.UpdateMeshPadding();
+             }
+         }
+ 
+@@ -402,6 +411,7 @@
+             {
+                 float t = Mathf.Clamp01(burst), fade = (1 - t) * (1 - t);
+                 LessonGoldMesh.Arc(v, c, radius + 27 * Mathf.Sin(t * Mathf.PI * .5f), 0, 360, 3 * (1 - t) + .6f, LessonGoldMesh.Alpha(LessonGoldMesh.Gold, fade));
++                LessonGoldMesh.Arc(v, c, radius + 52 * t, 0, 360, 1.8f * (1 - t) + .4f, LessonGoldMesh.Alpha(LessonGoldMesh.Pale, fade * .7f));
+                 for (int i = 0; i < 12; i++)
+                 {
+                     float a = i * Mathf.PI / 6 + .13f;
+@@ -421,8 +431,11 @@
+                 return;
+             }
+             var gold = LessonGoldMesh.Alpha(LessonGoldMesh.Gold, .95f);
+-            LessonGoldMesh.Arc(v, c, radius, 0, 360, 2.1f + coincidence, gold);
+             float approaching = Mathf.Lerp(106, radius, convergence);
++            var shadow = new Color(.025f, .018f, .012f, .82f);
++            LessonGoldMesh.Arc(v, c, radius, 0, 360, 6.4f + coincidence, shadow);
++            LessonGoldMesh.Arc(v, c, approaching, 0, 360, 7, shadow);
++            LessonGoldMesh.Arc(v, c, radius, 0, 360, 2.4f + coincidence, gold);
+             LessonGoldMesh.Arc(v, c, approaching, 0, 360, 2.8f, LessonGoldMesh.Alpha(LessonGoldMesh.Pale, .75f + coincidence * .25f));
+             for (int i = 0; i < 4; i++)
+             {
+
+--- a/Assets/MidnightMusicRoom/Scripts/UI/MidnightHudPresentation.Combo.cs
++++ b/Assets/MidnightMusicRoom/Scripts/UI/MidnightHudPresentation.Combo.cs
+@@ -132,7 +132,7 @@
+             {
+                 spec = new ComboLayoutSpec
+                 {
+-                    width = 390, fontSize = 64, rise = .36f, dip = .15f, entrySeconds = .19f,
++                    width = 390, fontSize = 64, rise = .36f, dip = .10f, entrySeconds = .15f,
+                     home = new Vector2(-halfCanvas + 282, canvasHeight * (.5f - target.anchorMin.y))
+                 };
+             }
+@@ -210,35 +210,25 @@
+             ApplyComboPose(0, pose, 1);
+ 
+             Vector2 digitEntry;
+-            Vector2 digitExit;
+             float digitPop = 1 + .13f * entryFlash + .10f * milestoneAccent;
+             if (comboLayout == ComboLayout.LeftMiddle)
+             {
+                 digitEntry = new Vector2(34 * enterRemaining, 0);
+-                digitExit = new Vector2(-28 * enter, 0);
+             }
+             else if (comboLayout == ComboLayout.RingSide)
+             {
+                 digitEntry = new Vector2(0, -26 * enterRemaining);
+-                digitExit = new Vector2(0, 26 * enter);
+             }
+             else
+             {
+                 digitEntry = Vector2.zero;
+-                digitExit = Vector2.zero;
+                 digitPop = 1 + .13f * entryFlash;
+             }
+             var color = Color.Lerp(Gold, Color.white, glow * .62f);
+             color.a = pose.opacity;
+             ApplyComboNumber(comboValue, pose, digitEntry, digitPop, color);
+-            bool previousVisible = comboLayout != ComboLayout.UpperLeft && previousComboCount > 0 && enter < 1;
+-            outgoingComboValue.enabled = previousVisible;
+-            if (previousVisible)
+-            {
+-                // The departing count is a brief trace, never a second legible score.
+-                color.a = pose.opacity * .12f * Tail(entryAge, .12f);
+-                ApplyComboNumber(outgoingComboValue, pose, digitExit, 1 - enter * .08f, color);
+-            }
++            // Keep the wordmark's motion echoes, but never display two readable counts.
++            outgoingComboValue.enabled = false;
+ 
+             for (int i = 1; i <= 2; i++)
+             {
+
+--- a/Assets/MidnightMusicRoom/Scripts/UI/CombatPerformancePresentation.cs
++++ b/Assets/MidnightMusicRoom/Scripts/UI/CombatPerformancePresentation.cs
+@@ -14,6 +14,11 @@
+         FreeCombatHud hud;
+         RectTransform canvas;
+         TextMeshProUGUI accent, warning, count;
++        TextMeshProUGUI counterCue;
++        TextMeshProUGUI phaseCue;
++        double phaseAt=-100;
++        readonly UnityEngine.UI.Image[] counterBars=new UnityEngine.UI.Image[3];
++        readonly UnityEngine.UI.Image[] counterTracks=new UnityEngine.UI.Image[3];
+         Material textMaterial, ghostMaterial;
+         readonly List<Ghost> ghosts = new List<Ghost>();
+         double accentAt = -100, ghostAt = -100;
+@@ -22,9 +27,13 @@
+         static readonly Color Gold = new Color(1, .82f, .47f);
+         public string VisibleAccent => accent && accent.enabled ? accent.text : "";
+         public bool GhostVisible { get; private set; }
+-        public bool UnblockableVisible => warning && warning.enabled;
++        public bool UnblockableVisible => warning && warning.enabled && VisibleThreatKind=="Unblockable";
++        public string VisibleThreatKind { get; private set; } = "None";
+         public int FourthBeatBursts { get; private set; }
+         public int CounterBursts { get; private set; }
++        public bool CounterWindowVisible => counterCue && counterCue.enabled;
++        public float CounterWindowFill { get; private set; }
++        public bool BossPhaseBannerVisible=>phaseCue&&phaseCue.enabled;
+ 
+         sealed class Ghost
+         {
+@@ -67,6 +76,27 @@
+             count.rectTransform.anchoredPosition = new Vector2(84,0);
+             count.alignment = TextAlignmentOptions.Left;
+             accent.enabled = warning.enabled = count.enabled = false;
++            counterCue=Label("CounterOpening",font,23,new Vector2(320,64));
++            counterCue.rectTransform.anchorMin=counterCue.rectTransform.anchorMax=new Vector2(.72f,.30f);
++            counterCue.text="COUNTER OPEN\n<size=13>O / P  ·  STRIKE ON BEAT</size>";
++            counterCue.enabled=false;
++            phaseCue=Label("ConductorPhaseChange",font,34,new Vector2(520,94));
++            phaseCue.rectTransform.anchorMin=phaseCue.rectTransform.anchorMax=new Vector2(.5f,.76f);
++            phaseCue.text="FINALE II\n<size=14>THE CONDUCTOR QUICKENS</size>";
++            phaseCue.enabled=false;
++            for(int i=0;i<3;i++)
++            {
++                var obj=new GameObject("CounterBeat"+(i+1),typeof(RectTransform));
++                var rect=(RectTransform)obj.transform;rect.SetParent(counterCue.transform,false);
++                rect.anchorMin=rect.anchorMax=new Vector2(.5f,0);rect.sizeDelta=new Vector2(42,3);
++                rect.anchoredPosition=new Vector2((i-1)*50,-4);
++                counterTracks[i]=obj.AddComponent<UnityEngine.UI.Image>();counterTracks[i].color=new Color(.16f,.14f,.10f,.9f);counterTracks[i].raycastTarget=false;
++                var fill=new GameObject("Remaining",typeof(RectTransform));var fr=(RectTransform)fill.transform;
++                fr.SetParent(rect,false);fr.anchorMin=Vector2.zero;fr.anchorMax=Vector2.one;fr.offsetMin=fr.offsetMax=Vector2.zero;
++                fr.pivot=new Vector2(0,.5f);
++                counterBars[i]=fill.AddComponent<UnityEngine.UI.Image>();counterBars[i].color=Gold;counterBars[i].raycastTarget=false;
++                counterTracks[i].enabled=counterBars[i].enabled=false;
++            }
+             var shader = Resources.Load<Shader>("MidnightHUD/WorldBeatNotes");
+             if (shader) ghostMaterial = new Material(shader) { name = "PerfectDodgeAfterimage_Runtime" };
+         }
+@@ -92,9 +122,9 @@
+             else if(kind == "FourthBeatHeavy") { FourthBeatBursts++; Show("CRESCENDO  IV",false); }
+             else if(kind == "CounterHit") { CounterBursts++; Show("COUNTER",false); }
+             else if(kind == "PoiseBroken") Show("STAGGER",false);
+-            else if(kind == "BossPhaseTwo") Show("FINALE  II",false);
++            else if(kind == "BossPhaseTwo") phaseAt=game.Clock.AudioElapsed;
+             else if(kind == "Restart" || kind == "Ready" || kind == "Lost" || kind == "Won")
+-            { accentAt=ghostAt=-100; message=""; FourthBeatBursts=CounterBursts=0; }
++            { accentAt=ghostAt=phaseAt=-100; message=""; FourthBeatBursts=CounterBursts=0; }
+             else if(kind == "Hurt") { accentAt=ghostAt=-100; message=""; }
+         }
+ 
+@@ -113,27 +143,58 @@
+                 hud.MenuPage.Length==0 && !game.TutorialCameraActive && !game.TutorialTransitionActive &&
+                 !game.BossEntryTransitionActive && (!game.GuidedLessonsActive || game.GuidedLessonStage>=3);
+             double now=game.Clock.AudioElapsed;
++            float phaseAge=(float)(now-phaseAt);
++            phaseCue.enabled=active&&phaseAge>=0&&phaseAge<1.65f;
++            if(phaseCue.enabled)
++            {
++                float fade=Mathf.SmoothStep(0,1,phaseAge/.10f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.12f,1.65f,phaseAge)));
++                phaseCue.color=new Color(1,.90f,.69f,fade);
++                float unit=Mathf.Min(canvas.rect.height/900f,canvas.rect.width/800f);
++                phaseCue.rectTransform.localScale=Vector3.one*unit*(1+.035f*Mathf.Exp(-phaseAge*7));
++                phaseCue.rectTransform.anchoredPosition=Vector2.down*(8*Mathf.Exp(-phaseAge*9));
++            }
+             float age=(float)(now-accentAt);
+             bool reward=age>=0 && age<.85f;
+-            accent.enabled=active && (reward || game.CounterAvailable);
++            accent.enabled=active && reward;
+             if(accent.enabled)
+             {
+-                accent.text=reward ? message : "COUNTER READY\n<size=16>STRIKE ON THE BEAT</size>";
+-                var point=reward ? accentWorld : game.PlayerPosition+Vector3.up*2.1f;
++                accent.text=message;
++                var point=accentWorld;
+                 accent.enabled=Place(accent.rectTransform,point+Vector3.up*(reward?age*.13f:0));
+-                accent.color=new Color(Gold.r,Gold.g,Gold.b,reward?Mathf.Clamp01((.85f-age)/.24f):.9f);
+-                accent.rectTransform.localScale=Vector3.one*(reward?1+.18f*Mathf.Exp(-age*10):1);
+-            }
+-            warning.enabled=false;
++                Color hue=message=="PERFECT DODGE"?new Color(.64f,.87f,1):message=="COUNTER"?new Color(1,.94f,.75f):Gold;
++                accent.color=new Color(hue.r,hue.g,hue.b,Mathf.Clamp01((.85f-age)/.24f));
++                accent.rectTransform.localScale=Vector3.one*(1+.26f*Mathf.Exp(-age*12)-.045f*Mathf.Exp(-Mathf.Pow((age-.15f)/.06f,2)));
++            }
++            CounterWindowFill=game.CounterWindowFraction;
++            counterCue.enabled=active&&game.CounterAvailable;
++            for(int i=0;i<3;i++)
++            {
++                counterTracks[i].enabled=counterBars[i].enabled=counterCue.enabled;
++                counterBars[i].rectTransform.localScale=new Vector3(Mathf.Clamp01(CounterWindowFill*3-i),1,1);
++            }
++            warning.enabled=false;VisibleThreatKind="None";
+             bool nearby=false;
++            FreeRhythmCombatController.FreeEnemy incoming=null;
++            double soonest=double.PositiveInfinity;
+             foreach(var e in game.Enemies)
+             {
+                 if(!e.IsAlive || !e.Root.gameObject.activeInHierarchy || (e.Root.position-game.PlayerPosition).sqrMagnitude>64)continue;
+                 nearby=true;
+-                if(!active || warning.enabled || !e.Telegraphing || e.ResolveBeat<0 || !game.AttackUnblockable(e))continue;
+-                warning.enabled=Place(warning.rectTransform,e.Root.position+Vector3.up*(e.Body?e.Body.height+.85f:2.4f));
+-                warning.text="UNBLOCKABLE\n<size=15>SPACE · DODGE</size>";
+-                warning.rectTransform.localScale=Vector3.one*(1+.08f*Mathf.Exp(-Mathf.Clamp01(game.Clock.Phase)*8));
++                if(!active || !e.Telegraphing || e.ResolveBeat<0 || !game.ActiveCamera)continue;
++                var view=game.ActiveCamera.WorldToViewportPoint(e.Root.position+Vector3.up*(e.Body?e.Body.height:1.6f));
++                if(view.z<=0||view.x<0||view.x>1||view.y<0||view.y>1)continue;
++                double at=game.musicTrack.BeatTime(e.ResolveBeat);
++                if(at<soonest){soonest=at;incoming=e;}
++            }
++            if(incoming!=null)
++            {
++                bool red=game.AttackUnblockable(incoming);
++                warning.enabled=Place(warning.rectTransform,incoming.Root.position+Vector3.up*(incoming.Body?incoming.Body.height+.85f:2.4f));
++                warning.text=red?"UNBLOCKABLE\n<size=16>SPACE · DODGE</size>":"PARRY\n<size=16>E · ON THE BEAT</size>";
++                warning.color=red?new Color(1,.29f,.19f,1):Gold;
++                VisibleThreatKind=red?"Unblockable":"Blockable";
++                float urgency=1-Mathf.Clamp01((float)((soonest-now)/game.musicTrack.Interval(incoming.ResolveBeat)));
++                warning.rectTransform.localScale=Vector3.one*(1+.12f*urgency*urgency);
+             }
+             count.enabled=active && nearby && !game.EchoActive;
+             if(count.enabled)
+
+--- a/Assets/MidnightMusicRoom/Scripts/Core/CombatPerformanceRules.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Core/CombatPerformanceRules.cs
+@@ -12,7 +12,7 @@
+             => !onBeat ? 0 : (perfect ? 1 : 0) + (fourth ? 2 : 0) + (counter ? 2 : 0);
+ 
+         public static float HitStop(bool heavy, bool onBeat, bool perfect, bool fourth, bool counter)
+-            => fourth ? .12f : counter ? .105f : heavy ? (onBeat ? (perfect ? .10f : .07f) : .025f)
++            => fourth ? .14f : counter ? .105f : heavy ? (onBeat ? (perfect ? .10f : .07f) : .025f)
+                 : onBeat ? (perfect ? .080f : .045f) : .012f;
+ 
+         public static int PoiseDamage(bool onBeat, bool perfect, bool fourth, bool counter)
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.cs
+@@ -30,7 +30,7 @@
+         readonly Burst[] pool = new Burst[12];
+         int nextBurst, combo;
+         double lastHit = -100, impulseAt = -100;
+-        float impulse, impulseSign;
++        float impulse, impulseSign, impulseDuration = .14f;
+         LineRenderer ribbon, resonance;
+         readonly Vector3[] arcPoints = new Vector3[17];
+         Vector3 resonanceFrom, resonanceTo, resonanceSide;
+@@ -94,6 +94,7 @@
+             guardEcho = MakeGuardEcho();
+             contactCore = MakeStarburst(4,.38f);
+             PrepareDirectionalSparks();
++            PrepareAccentWaves();
+             phaseLight=AttackPhaseLight.Create(transform,game,1);
+             for (int i=0; i<pool.Length; i++)
+             {
+@@ -148,7 +149,7 @@
+             if(killed)DefeatsPresented++;
+         }
+ 
+-        public void Strike(Enemy enemy, Vector3 contactPoint, Vector3 direction, bool heavy, bool powered, bool beatHit, bool killed, int comboStep, bool onBeat=true, bool perfect=false,bool countContact=true)
++        public void Strike(Enemy enemy, Vector3 contactPoint, Vector3 direction, bool heavy, bool powered, bool beatHit, bool killed, int comboStep, bool onBeat=true, bool perfect=false,bool countContact=true,bool fourth=false,bool counter=false)
+         {
+             double now = game.Clock.AudioElapsed;
+             if (now - lastHit > ChainSeconds()) combo = 0;
+@@ -205,6 +206,7 @@
+             }
+             float kick=onBeat?(powered?1.05f:beatHit?(perfect?1.28f:1.04f):killed?1:heavy?.63f:.24f)*(perfect?1.12f:1):(heavy?.055f:.025f);
+             Kick(kick,direction);
++            PresentContactAccent(enemy,contactPoint,direction,onBeat&&fourth,onBeat&&counter);
+             if(onBeat)
+             {
+                 var sound=cymbal?brass:snare||conductor?drum:wood;
+@@ -232,9 +234,7 @@
+         public void Wall(Vector3 point, Vector3 direction)
+         {
+             WallImpactCount++;
+-            Emit(point, -direction, .42f, .2f, MainGold);
+-            accent.PlayOneShot(wood,.5f);
+-            Kick(.63f, direction);
++            PresentWallAccent(point,direction);
+         }
+ 
+         float ChainSeconds() => (float)(4 * game.musicTrack.Interval(Math.Max(0, game.Clock.CurrentBeat)));
+@@ -269,9 +269,10 @@
+ 
+         public void IncomingImpulse(float degrees, Vector3 direction) => Kick(degrees, direction);
+ 
+-        void Kick(float amplitude, Vector3 direction)
++        void Kick(float amplitude, Vector3 direction, float duration = .14f)
+         {
+             impulse = amplitude;
++            impulseDuration = duration;
+             impulseSign = game.ActiveCamera && Vector3.Dot(game.ActiveCamera.transform.right,direction)<0 ? -1 : 1;
+             impulseAt = game.Clock.AudioElapsed;
+         }
+@@ -279,6 +280,8 @@
+         void OnEvent(string message)
+         {
+             hud?.NotifyFeedbackEvent(message,game.Clock.AudioElapsed);
++            PresentDefenceAccent(message);
++            if(message=="BossPhaseTwo") PresentBossPhaseAccent();
+             if(message=="Paused")accent.Pause();
+             else if(message=="Resumed")accent.UnPause();
+             if (message == "Restart")
+@@ -286,6 +289,7 @@
+                 combo = ContactCount = DefeatsPresented = WallImpactCount = TrailSamples = 0;
+                 lastHit = impulseAt = resonanceAt = -100;
+                 phaseLight.ResetLights();
++                ResetAccentWaves();
+                 resonance.positionCount=0;
+                 foreach (var b in pool) b.renderer.enabled = false;
+                 ClearStroke();
+@@ -309,6 +313,8 @@
+         {
+             if (!game || game.Clock == null) return;
+             bool playing = game.HasStarted && !game.Paused && !game.Rules.Dead && !game.Rules.Won;
++            TickAccentWaves(playing);
++            if(playing) TickPlayerWallAccent();
+             if (!playing)
+             {
+                 if (!game.Paused) { phaseLight.ResetLights(); resonance.positionCount=0; ClearStroke(); foreach(var b in pool)b.renderer.enabled=false; }
+@@ -320,10 +326,10 @@
+             if (combo>0 && now-lastHit>ChainSeconds()) { combo=0; hud.ClearCombo(); }
+             float age=(float)(now-impulseAt);
+             CameraKickDegrees = 0;
+-            if (age>=0 && age<.14f && game.ActiveCamera && game.CameraRig && !game.CameraRig.Paused)
++            if (age>=0 && age<impulseDuration && game.ActiveCamera && game.CameraRig && !game.CameraRig.Paused)
+             {
+                 // The follow rig writes an absolute pose before this additive rotation each frame.
+-                CameraKickDegrees = impulse * Mathf.Cos(age*44) * (1 - Mathf.SmoothStep(0,1,age/.14f));
++                CameraKickDegrees = impulse * Mathf.Cos(age*(impulseDuration>.15f?28:44)) * (1 - Mathf.SmoothStep(0,1,age/impulseDuration));
+                 game.ActiveCamera.transform.rotation *= Quaternion.Euler(-CameraKickDegrees*.58f,0,CameraKickDegrees*.77f*impulseSign);
+             }
+             phaseLight.Tick();
+@@ -405,7 +411,7 @@
+             else phaseLight.ClearAnticipation();
+             var poseTimes=heavy?motion.heavyKickTimes:motion.boxingTimes;
+             float source=heavy?motion.HeavyKickSourceTime:motion.BoxingSourceTime;
+-            float strike=heavy?(game.PoweredAttackActive?motion.poweredKickStrikeSeconds:motion.heavyKickStrikeSeconds):
++            float strike=heavy?(motion.HeavyKickPowered?motion.poweredKickStrikeSeconds:motion.heavyKickStrikeSeconds):
+                 plan.SequenceStep==2?.105f:.145f;
+             float recovery=Mathf.InverseLerp(poseTimes.y,poseTimes.z,source);
+             float followThrough=heavy?.47f:.83f;
+@@ -617,6 +623,7 @@
+             if(wood)Destroy(wood);if(brass)Destroy(brass);if(drum)Destroy(drum);if(cadence)Destroy(cadence);
+             if(cymbalRelease)Destroy(cymbalRelease);if(conductorRelease)Destroy(conductorRelease);
+             DisposeDirectionalSparks();
++            DisposeAccentWaves();
+             if(contactCore)Destroy(contactCore);if(lightKnuckle)Destroy(lightKnuckle);if(heavyKnuckle)Destroy(heavyKnuckle);
+         }
+     }
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/WorldContactJudgment.Guard.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/WorldContactJudgment.Guard.cs
+@@ -77,7 +77,7 @@
+                 float gap=unit*Mathf.Lerp(.92f,.38f,ease);
+                 var gold=new Color(1.62f,1.22f,.64f,1);
+                 var blue=new Color(.49f,1.02f,1.44f,.93f);
+-                Color outside=riposte?gold:blue;
++                Color outside=echo?blue:gold;
+                 float angle=riposte?24f:Mathf.Lerp(16f,0,ease);
+                 DrawCard(sign.left,point-view.right*gap,view.rotation*Quaternion.Euler(0,0,angle),unit*.73f,outside);
+                 DrawCard(sign.right,point+view.right*gap,view.rotation*Quaternion.Euler(0,180,-angle),unit*.73f,outside);
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.cs
+@@ -91,6 +91,14 @@
+         public int LastAttackDamage { get; private set; }
+         public float LastKnockbackDistance { get; private set; }
+         public bool PoweredAttackActive => visualAttack != null && poweredAttackIds.Contains(visualAttack.Id);
++        // Authorization to press P and the stronger visual windup are separate contracts.
++        public bool FourthBeatVisualWindup => visualAttack != null && !UsesHeavyCharge &&
++            CombatPerformanceRules.FourthBeatHeavy(visualAttack.Kind == RhythmAttackKind.Heavy,
++                visualAttack.OnBeat, visualAttack.ContactBeat, musicTrack.beatsPerBar);
++        bool HeavyVisualAccent(RhythmAttackPlan plan) => plan != null &&
++            (UsesHeavyCharge ? poweredAttackIds.Contains(plan.Id) :
++                CombatPerformanceRules.FourthBeatHeavy(plan.Kind == RhythmAttackKind.Heavy,
++                    plan.OnBeat, plan.ContactBeat, musicTrack.beatsPerBar));
+         string grooveToast = "";
+         float grooveToastUntil = -100;
+         AudioSource grooveSource;
+@@ -253,7 +261,7 @@
+         CombatImpactPresentation impact;
+         WorldContactJudgment worldJudgments;
+         Transform leftFist, rightFist, kickFoot;
+-        readonly Queue<(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool killed, bool left, bool onBeat, bool perfect)> contactEffects = new();
++        readonly Queue<(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool killed, bool left, bool onBeat, bool perfect, bool fourth, bool counter)> contactEffects = new();
+         public Vector3 LastImpactPoint { get; private set; }
+         public int WallImpacts { get; private set; }
+         Renderer exitPanel;
+@@ -648,7 +656,7 @@
+             LastKnockbackDistance = fourth || powered ? heavyKnockbackDistance * 1.6f : counter ? heavyKnockbackDistance :
+                 strong ? (!plan.OnBeat ? .12f : Mathf.Min(plan.Perfect ? .55f : .42f,heavyKnockbackDistance)) :
+                 plan.Perfect ? lightKnockbackDistance*1.22727f : plan.OnBeat ? lightKnockbackDistance : .06f;
+-            float pushDuration = strong ? .15f : .16f;
++            float pushDuration = fourth ? .21f : strong ? .15f : .16f;
+             float side = Vector3.Dot(target.Root.right, away.normalized);
+             target.ReactionSide = Mathf.Abs(side) > .25f ? Mathf.Sign(side) :
+                 fullBodyMotion != null && fullBodyMotion.PunchSide == "Left" ? 1 : -1;
+@@ -676,7 +684,7 @@
+             audioSystem.Hit(plan.OnBeat,plan.Perfect);
+             // A linked third strike opens the cue; it is not the confirmed Beat Hit itself.
+             PresentPerformanceContact(target, fourth, counter);
+-            PresentContact(target, plan.Kind == RhythmAttackKind.Heavy, burst, false, plan.SequenceStep, plan.OnBeat, plan.Perfect);
++            PresentContact(target, plan.Kind == RhythmAttackKind.Heavy, burst, false, plan.SequenceStep, plan.OnBeat, plan.Perfect, fourth, counter);
+             if(linkedHeavy)GameplayEvent?.Invoke("LinkedHeavyFinish");
+             // Freeze only the visual contact pose: the shared DSP music clock keeps running.
+             frozenAttackPoseAge=.267f;visualHitstopUntil=localTime+hitHold;
+@@ -919,7 +927,7 @@
+         {
+             if(plan==null||plan.Kind!=RhythmAttackKind.Heavy||fullBodyMotion==null||!fullBodyMotion.HasFlyingKickRootMotion||plan.Id!=flyingKickTravelPlan)return;
+             float sourceTime=completing?fullBodyMotion.ActiveHeavyTimes.z:
+-                fullBodyMotion.ResolveHeavyKickVisualTime(plan,Clock.AudioElapsed,poweredAttackIds.Contains(plan.Id),localTime<visualHitstopUntil,flyingKickPreviousSourceTime);
++                fullBodyMotion.ResolveHeavyKickVisualTime(plan,Clock.AudioElapsed,HeavyVisualAccent(plan),localTime<visualHitstopUntil,flyingKickPreviousSourceTime);
+             var offset=fullBodyMotion.HeavyKickPlanarPosition(sourceTime);var delta=offset-flyingKickPreviousOffset;
+             // Consume the requested source delta even when a wall blocks Move. No blocked distance is banked for later.
+             flyingKickPreviousOffset=offset;flyingKickPreviousSourceTime=sourceTime;
+@@ -1195,7 +1203,7 @@
+                 fullBodyMotion.SetHeadingIntent(facing,girlVisual.rotation);
+                 fullBodyMotion.EvaluateMotion(locomotionSpeed,locomotionFrameDistance,
+                     moving&&locomotionFrameDistance>.00001f&&!IsDodging&&!Rules.Dead&&!PlayerReceivingActive&&!PlayerLaunchActive,
+-                    visualAttack,Clock.AudioElapsed,Time.unscaledDeltaTime,localTime-hurtAt,localTime<visualHitstopUntil,!Rules.Dead&&!IsDodging&&!PlayerReceivingActive&&!PlayerLaunchActive,CrossGuardMotionClock.FromClock(Clock,localTime),PoweredAttackActive,HurtCount);
++                    visualAttack,Clock.AudioElapsed,Time.unscaledDeltaTime,localTime-hurtAt,localTime<visualHitstopUntil,!Rules.Dead&&!IsDodging&&!PlayerReceivingActive&&!PlayerLaunchActive,CrossGuardMotionClock.FromClock(Clock,localTime),HeavyVisualAccent(visualAttack),HurtCount);
+                 locomotionFrameDistance=0;
+                 LocomotionBlend=fullBodyMotion.WalkWeight+fullBodyMotion.RunWeight;
+                 LocomotionSource=fullBodyMotion.State=="Walking"?"RodinWalking":fullBodyMotion.State=="Jogging"?"RodinJogging":fullBodyMotion.State=="GuardIdle"?"RodinGuardIdle":"RodinIdle";
+@@ -1332,11 +1340,11 @@
+             if(bone!=null)bone.rotation=Quaternion.AngleAxis(degrees,girlVisual.TransformDirection(axis))*bone.rotation;
+         }
+ 
+-        void PresentContact(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool onBeat, bool perfect)
++        void PresentContact(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool onBeat, bool perfect, bool fourth = false, bool counter = false)
+         {
+             RecordTutorialContact(target);
+             bool left = fullBodyMotion == null || fullBodyMotion.PunchSide == "Left";
+-            contactEffects.Enqueue((target, heavy, powered, beatHit, step, target != null && !target.IsAlive, left, onBeat, perfect));
++            contactEffects.Enqueue((target, heavy, powered, beatHit, step, target != null && !target.IsAlive, left, onBeat, perfect, fourth, counter));
+         }
+ 
+         void FlushContactEffects()
+@@ -1359,7 +1367,7 @@
+                     point = capsule.ClosestPoint(limb.position);
+                 LastImpactPoint = point;
+                 worldJudgments.Hit(point, hit.onBeat, hit.perfect, hit.killed || hit.beatHit, hit.beatHit || (hit.killed && ExitReady), hit.target.Root);
+-                impact.Strike(hit.target, point, direction, hit.heavy, hit.powered, hit.beatHit, hit.killed, hit.step, hit.onBeat, hit.perfect);
++                impact.Strike(hit.target, point, direction, hit.heavy, hit.powered, hit.beatHit, hit.killed, hit.step, hit.onBeat, hit.perfect, true, hit.fourth, hit.counter);
+             }
+         }
+ 
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.Performance.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/FreeRhythmCombatController.Performance.cs
+@@ -20,6 +20,9 @@
+         public int PoiseBreakCount { get; private set; }
+         public bool CounterAvailable => Clock != null && counterOpening.Available && Clock.AudioElapsed <= counterOpening.ExpiresAt &&
+             counterOpening.Recipient > 0 && counterOpening.Recipient <= enemies.Count && enemies[counterOpening.Recipient-1].IsAlive;
++        public double CounterSecondsRemaining => CounterAvailable ? Math.Max(0,counterOpening.ExpiresAt-Clock.AudioElapsed) : 0;
++        public float CounterWindowFraction => CounterAvailable ? Mathf.Clamp01((float)(CounterSecondsRemaining /
++            (musicTrack.Interval(Math.Max(0,Clock.CurrentBeat))*3))) : 0;
+         internal bool PrecisionDodgeArmed => preciseDodgeTarget != null;
+         public int BossPhase(FreeEnemy enemy) => enemy != null && enemy.IsBoss && secondPhaseBosses.Contains(enemy) ? 2 : 1;
+         public FreeEnemy PerformanceRecipient { get; private set; }
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/PuppetStrikePresentation.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/PuppetStrikePresentation.cs
+@@ -183,7 +183,18 @@
+             pose.SetPositionAndRotation(point-view.forward*.04f,view.rotation*Quaternion.Euler(0,0,roll*(1-t*.6f)));
+             float grow=lightBreakAccent?Mathf.Clamp01(t/.58f):t;
+             float settle=lightBreakAccent?Mathf.Lerp(1,.18f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,t))):1;
+-            pose.localScale=Vector3.one*(size*Mathf.Lerp(.62f,1.18f,1-(1-grow)*(1-grow))*settle);
++            float visualSize=size*Mathf.Lerp(.62f,1.18f,1-(1-grow)*(1-grow))*settle;
++            if(boss)
++            {
++                // The launch may bring the follow camera right against a wall. The original
++                // boss contact card must stay a readable accent instead of covering the view.
++                float depth=Vector3.Dot(pose.position-view.position,view.forward);
++                if(depth<=game.ActiveCamera.nearClipPlane){stamp.enabled=false;return;}
++                float maxWorldSize=depth*Mathf.Tan(game.ActiveCamera.fieldOfView*Mathf.Deg2Rad*.5f)*.68f;
++                float parentScale=Mathf.Max(.001f,pose.parent.lossyScale.y);
++                visualSize=Mathf.Min(visualSize,maxWorldSize/parentScale);
++            }
++            pose.localScale=Vector3.one*visualSize;
+             properties.SetColor("_Tint",tint); properties.SetTexture("_MainTex",silhouette);
+             stamp.SetPropertyBlock(properties); stamp.enabled=true;
+         }
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/PlayerBossLaunchMotion.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/PlayerBossLaunchMotion.cs
+@@ -13,6 +13,7 @@
+         public float ActualPlanarDistance {get;private set;}
+         public float PeakRootHeight {get;private set;}
+         public float RequestedDistance=>distance;
++        public Vector3 Direction=>direction;
+         public PlayerBossLaunchMotion(CharacterController controller){body=controller??throw new ArgumentNullException(nameof(controller));}
+         public void Begin(float now,Vector3 away,float metres,float seconds=.8f,float arcHeight=.7f)
+         {
+
+--- a/Assets/MidnightMusicRoom/Scripts/Runtime/EnemyAttackScoreWarning.cs
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/EnemyAttackScoreWarning.cs
+@@ -19,9 +19,12 @@
+         bool previousForceOff;
+         static readonly int Score = Shader.PropertyToID("_Score");
+         static readonly int Footprint = Shader.PropertyToID("_Footprint");
++        static readonly int ThreatTint = Shader.PropertyToID("_ThreatTint");
+ 
+         public bool Visible => face && face.enabled;
+         public float Progress { get; private set; }
++        public bool Unblockable { get; private set; }
++        public Color ThreatColor { get; private set; }
+ 
+         public static EnemyAttackScoreWarning Attach(FreeRhythmCombatController controller,
+             FreeRhythmCombatController.FreeEnemy owner, int instrumentIndex)
+@@ -71,7 +74,8 @@
+         void LateUpdate()
+         {
+             if (!signal || !face) return;
+-            if (!signal.enabled || !enemy.HeavyStrike || enemy.ResolveBeat<0 || game.Clock == null || game.Clock.Track == null)
++            if (!game.HasStarted || game.Paused || game.Rules.Dead || game.Rules.Won ||
++                !signal.enabled || !enemy.HeavyStrike || enemy.ResolveBeat<0 || game.Clock == null || game.Clock.Track == null)
+             {
+                 face.enabled=false;
+                 activeResolve=-1;
+@@ -95,6 +99,9 @@
+             float angle=Mathf.Atan2(local.x,local.z)/(2*Mathf.PI);
+             props.SetVector(Score,new Vector4(Progress,Mathf.Exp(-Mathf.Clamp01(game.Clock.Phase)*7),instrument,angle));
+             props.SetVector(Footprint,new Vector4(enemy.Slam.Active?0:1,game.EnemyStrikeHalfAngle(enemy)*Mathf.Deg2Rad,0,0));
++            Unblockable=game.AttackUnblockable(enemy);
++            ThreatColor=Unblockable?new Color(1.95f,.16f,.06f,1):new Color(1.60f,1.02f,.28f,1);
++            props.SetColor(ThreatTint,ThreatColor);
+             face.SetPropertyBlock(props);
+             face.enabled=true;
+         }
+
+--- a/Assets/MidnightHUD/Resources/MidnightHUD/EnemyAttackScore.shader
++++ b/Assets/MidnightHUD/Resources/MidnightHUD/EnemyAttackScore.shader
+@@ -5,6 +5,7 @@
+         _Engraving ("Impact score (copper, brass, blue, scattered light)", 2D) = "black" {}
+         _Score ("Approach, downbeat, instrument, bearing", Vector) = (0,0,0,0)
+         _Footprint ("Sector enabled, half angle radians", Vector) = (0,0,0,0)
++        _ThreatTint ("Blockable gold / unblockable red", Color) = (1.6,1.02,.28,1)
+     }
+     SubShader
+     {
+@@ -24,6 +25,7 @@
+             CBUFFER_START(UnityPerMaterial)
+                 float4 _Score;
+                 float4 _Footprint;
++                float4 _ThreatTint;
+             CBUFFER_END
+             Varyings Vert(Attributes i)
+             {
+@@ -49,7 +51,7 @@
+                 half4 mark=SAMPLE_TEXTURE2D(_Engraving,sampler_Engraving,aligned/2.26+.5);
+                 float t=saturate(_Score.x);
+                 float peak=smoothstep(.69,.92,t);
+-                float release=1-.52*smoothstep(.945,1,t);
++                float release=1;
+                 float power=(.81+.44*t+.76*peak+.10*_Score.y)*release;
+                 float angle=atan2(aligned.x,aligned.y)/TWO_PI;
+                 float head=.08+.76*t;
+@@ -73,6 +75,9 @@
+                 half edge=(1-smoothstep(.989,1,radius))*sector;
+                 half filament=(spoke+outline)*(.60+.54*t+.26*_Score.y);
+                 rgb+=half3(2.1,1.55,.76)*filament;
++                // Instrument engraving controls detail; attack affordance owns the hue.
++                // Mixed blue/gold/copper channels must not disguise an unblockable strike.
++                rgb=_ThreatTint.rgb*min(1.25,max(rgb.r,max(rgb.g,rgb.b))*.48);
+                 half alpha=saturate(.92*copper+.93*gold+.87*enamel+.41*aura+.36*sparkle+filament*.72)*edge;
+                 rgb*=edge;
+                 return half4(rgb,alpha);
+
+--- /dev/null
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.Accents.cs
+@@ -0,0 +1,191 @@
++using UnityEngine;
++using UnityEngine.Rendering;
++using Enemy = MidnightMusicRoom.FreeRhythmCombatController.FreeEnemy;
++
++namespace MidnightMusicRoom
++{
++    public sealed partial class CombatImpactPresentation
++    {
++        // Contact-only presentation. These rings never perform damage, overlap or timing queries.
++        sealed class AccentWave
++        {
++            public Transform root;
++            public MeshRenderer renderer;
++            public MaterialPropertyBlock tint = new MaterialPropertyBlock();
++            public double born = -100;
++            public Vector3 origin, direction;
++            public float life, reach, delay;
++            public Color color;
++            public bool crescendo;
++        }
++        readonly AccentWave[] accentWaves = new AccentWave[6];
++        Mesh accentRing;
++        int nextAccentWave;
++        public int CrescendoContactsPresented { get; private set; }
++        public float CrescendoWaveRadius { get; private set; }
++        public bool CrescendoWaveVisible { get; private set; }
++        public int PreciseDefencesPresented { get; private set; }
++        public int CounterContactsPresented { get; private set; }
++        public int BossPhaseAccentsPresented { get; private set; }
++        public int PlayerWallContactsPresented { get; private set; }
++        public float LastWallRadiusScale { get; private set; } = 1;
++        int observedBossLaunch;
++        bool bossWallArmed;
++
++        void PresentBossPhaseAccent()
++        {
++            var boss=game.PerformanceRecipient;
++            if(boss==null||!boss.Root)return;
++            BossPhaseAccentsPresented++;
++            var foot=boss.Root.position+Vector3.up*.06f;
++            Wave(foot,Vector3.zero,2.1f,.78f,0,new Color(1.62f,1.34f,.77f,.55f));
++            Wave(foot+Vector3.up*.015f,Vector3.zero,1.65f,.64f,.16f,new Color(1.85f,1.70f,1.2f,.46f));
++            Emit(foot+Vector3.up*1.1f,Vector3.up,.8f,.4f,MainGold,guardEcho);
++            accent.PlayOneShot(drum,.16f);accent.PlayOneShot(brass,.10f);
++            Kick(.45f,Vector3.up,.23f);
++        }
++
++        void TickPlayerWallAccent()
++        {
++            if(observedBossLaunch!=game.BossPlayerLaunchCount)
++            {observedBossLaunch=game.BossPlayerLaunchCount;bossWallArmed=true;}
++            var launch=game.PlayerBossLaunch;
++            if(!bossWallArmed||launch==null)return;
++            // Read the existing CharacterController side collision; no second launch or wall test.
++            if(launch.WallBlocked)
++            {
++                bossWallArmed=false;PlayerWallContactsPresented++;
++                PresentWallAccent(game.PlayerPosition+Vector3.up*.8f+launch.Direction*.22f,-launch.Direction);
++            }
++            else if(!launch.Active)bossWallArmed=false;
++        }
++
++        void PresentWallAccent(Vector3 point,Vector3 normal)
++        {
++            // A wall can push the follow camera very close to the impact. Cap only these
++            // visual radii, so a near-camera collision cannot fill the screen with sparks.
++            float scale=1;
++            var camera=game.ActiveCamera;
++            if(camera)
++            {
++                float depth=Vector3.Dot(point-camera.transform.position,camera.transform.forward);
++                scale=depth<=camera.nearClipPlane?0:Mathf.Min(1,depth*Mathf.Tan(camera.fieldOfView*Mathf.Deg2Rad*.5f)*.36f/1.14f);
++            }
++            LastWallRadiusScale=scale;
++            if(scale>0)
++            {
++                Emit(point,normal,.76f*scale,.28f,new Color(1.42f,1.18f,.77f,.85f),guardEcho);
++                Emit(point,normal,.82f*scale,.23f,ContactGlint,directionalSparks);
++                Emit(point+Vector3.up*(.14f*scale),Vector3.up,.48f*scale,.35f,new Color(.71f,.67f,.58f,.52f),cymbalShape,.8f,true);
++            }
++            accent.PlayOneShot(wood,.34f);accent.PlayOneShot(drum,.16f);
++            Kick(.95f,normal,.23f);
++        }
++
++        void PrepareAccentWaves()
++        {
++            const int segments=72;
++            var v=new Vector3[(segments+1)*2];var c=new Color[v.Length];
++            var uv=new Vector2[v.Length];var t=new int[segments*6];
++            for(int i=0;i<=segments;i++)
++            {
++                float a=i*2*Mathf.PI/segments;
++                var d=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
++                v[i*2]=d*.93f;v[i*2+1]=d;
++                c[i*2]=new Color(1,1,1,.12f);c[i*2+1]=Color.white;
++                uv[i*2]=new Vector2(0,i/(float)segments);uv[i*2+1]=new Vector2(1,i/(float)segments);
++                if(i==segments)continue;
++                int k=i*6,n=i*2;t[k]=n;t[k+1]=n+2;t[k+2]=n+1;
++                t[k+3]=n+1;t[k+4]=n+2;t[k+5]=n+3;
++            }
++            accentRing=new Mesh{name="Crescendo_ContactWave",vertices=v,colors=c,uv=uv,triangles=t};
++            accentRing.RecalculateBounds();
++            for(int i=0;i<accentWaves.Length;i++)
++            {
++                var o=new GameObject("ContactAccentWave_"+i);o.transform.SetParent(transform,false);
++                o.AddComponent<MeshFilter>().sharedMesh=accentRing;
++                var r=o.AddComponent<MeshRenderer>();r.sharedMaterial=ink;
++                r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;r.enabled=false;
++                accentWaves[i]=new AccentWave{root=o.transform,renderer=r};
++            }
++        }
++
++        void PresentContactAccent(Enemy enemy,Vector3 point,Vector3 direction,bool fourth,bool counter)
++        {
++            if(counter)
++            {
++                CounterContactsPresented++;
++                Emit(point,direction,.72f,.25f,new Color(1.70f,1.95f,2.1f,.92f),guardEcho);
++                Emit(point,direction,.70f,.16f,ContactGlint,directionalSparks);
++                Kick(1.02f,direction,.18f);
++                accent.PlayOneShot(brass,.11f);
++            }
++            if(!fourth)return;
++            CrescendoContactsPresented++;
++            // Root y is the actual grounded target surface; never stamp a ring at world y=0.
++            var floor=new Vector3(point.x,enemy?.Root?enemy.Root.position.y+.055f:point.y,point.z);
++            Wave(floor,direction,1.65f,.43f,0,new Color(1.95f,1.25f,.37f,.85f),true);
++            Wave(floor+Vector3.up*.018f,direction,1.30f,.36f,.055f,new Color(2.35f,1.78f,.75f,.60f),true);
++            Emit(point,direction,1.05f,.22f,ContactGlint,directionalSparks,1.12f);
++            Kick(1.40f,direction,.23f);
++        }
++
++        void PresentDefenceAccent(string kind)
++        {
++            if(kind!="PerfectParry"&&kind!="PerfectDodge"&&kind!="PoiseBroken")return;
++            var enemy=game.PerformanceRecipient;
++            Vector3 point=game.PlayerPosition+Vector3.up*.9f+game.PlayerFacing*.22f;
++            if(kind=="PoiseBroken")
++            {
++                if(enemy?.Root)point=enemy.Root.position+Vector3.up*(enemy.Body?enemy.Body.height*.8f:1);
++                Emit(point,-game.PlayerFacing,.62f,.29f,ContactGlint,cymbalShape);
++                return;
++            }
++            PreciseDefencesPresented++;
++            bool guard=kind=="PerfectParry";
++            var tint=guard?new Color(2.0f,1.73f,.95f,1):new Color(.52f,.92f,1.40f,.67f);
++            Emit(point,game.PlayerFacing,guard?.68f:.38f,guard?.24f:.18f,tint,guardEcho);
++            if(guard)
++            {
++                Emit(point,-game.PlayerFacing,.69f,.16f,ContactGlint,directionalSparks);
++                Kick(.78f,-game.PlayerFacing,.17f);accent.PlayOneShot(brass,.16f);
++            }
++            else accent.PlayOneShot(cadence,.09f);
++        }
++
++        void Wave(Vector3 point,Vector3 direction,float reach,float life,float delay,Color color,bool crescendo=false)
++        {
++            var w=accentWaves[nextAccentWave++%accentWaves.Length];
++            w.origin=point;w.direction=Vector3.ProjectOnPlane(direction,Vector3.up).normalized;
++            w.born=game.Clock.AudioElapsed;w.reach=reach;w.life=life;w.delay=delay;w.color=color;
++            w.crescendo=crescendo;
++        }
++
++        void TickAccentWaves(bool playing)
++        {
++            CrescendoWaveVisible=false;CrescendoWaveRadius=0;
++            foreach(var w in accentWaves)
++            {
++                if(w==null)continue;
++                float age=(float)(game.Clock.AudioElapsed-w.born)-w.delay;
++                w.renderer.enabled=playing&&age>=0&&age<w.life;
++                if(!w.renderer.enabled)continue;
++                float u=age/w.life,ease=1-Mathf.Pow(1-u,3),radius=Mathf.Lerp(.18f,w.reach,ease);
++                w.root.position=w.origin+w.direction*(ease*.23f);
++                w.root.localScale=Vector3.one*radius;
++                var color=w.color;color.a*=1-Mathf.SmoothStep(.12f,1,u);
++                w.tint.SetColor("_Tint",color);w.renderer.SetPropertyBlock(w.tint);
++                if(w.crescendo){CrescendoWaveVisible=true;CrescendoWaveRadius=Mathf.Max(CrescendoWaveRadius,radius);}
++            }
++        }
++
++        void ResetAccentWaves()
++        {
++            CrescendoContactsPresented=0;CrescendoWaveVisible=false;CrescendoWaveRadius=0;
++            PreciseDefencesPresented=CounterContactsPresented=0;
++            BossPhaseAccentsPresented=PlayerWallContactsPresented=observedBossLaunch=0;bossWallArmed=false;
++            foreach(var w in accentWaves)if(w!=null){w.born=-100;w.renderer.enabled=false;}
++        }
++        void DisposeAccentWaves(){if(accentRing)Destroy(accentRing);}
++    }
++}
+
+--- /dev/null
++++ b/Assets/MidnightMusicRoom/Scripts/Runtime/CombatImpactPresentation.Accents.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 3aac3762b9da94a2cbeaf2f43459f21f

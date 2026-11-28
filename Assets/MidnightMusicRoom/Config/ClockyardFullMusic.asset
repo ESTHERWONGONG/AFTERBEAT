@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: ClockyardFullMusic
   m_EditorClassIdentifier: Assembly-CSharp::MidnightMusicRoom.MusicTrack
   clip: {fileID: 8300000, guid: 95743cc34c2c4d84bc428fcc9c48c095, type: 3}
+  dynamicArrangement: {fileID: 11400000, guid: 3efd5a296776b41c2bf6e290e42a7a59, type: 2}
   loopClip: {fileID: 8300000, guid: 0af9391ac57d342b8be8499a3a0eaaa1, type: 3}
   loopEntryBeat: 108
   loopFirstBeatOffsetSeconds: 0.012684

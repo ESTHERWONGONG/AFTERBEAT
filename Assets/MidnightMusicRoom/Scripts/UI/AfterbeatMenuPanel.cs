@@ -168,10 +168,10 @@ namespace MidnightMusicRoom
             }
             Text(right,"Pulse",0,53,530,44,headings,20,Ivory).text="STRIKE AS THE STARS MEET.";
             Text(right,"Charge",0,105,530,85,body,17,Muted).text=
-                "O TAKES ONE BEAT. P TAKES TWO. PRESS ON THE BEAT FOR A STRONGER RESPONSE; YOUR ATTACK STILL PLAYS IF YOUR TIMING IS OFF.";
+                "GOOD HITS HARDER. PERFECT ADDS POISE DAMAGE. O TAKES ONE BEAT; P TAKES TWO. LAND P ON COUNT 4 FOR CRESCENDO.";
             Hairline(right,"ReplyRule",0,201,530,1,FaintRule);
             Text(right,"Reply",0,211,530,86,body,17,Muted).text=
-                "FINISH A PHRASE, THEN PRESS O AS THE TWO RINGS MEET FOR A BEAT HIT. AFTER A PARRY, ECHO THE DRUM WITH E.";
+                "FINISH A PHRASE; O WHEN THE RINGS MEET. PERFECT DODGE / PARRY OPENS A TIMED COUNTER. ECHO THE DRUM WITH E; DODGE RED TELLS.";
         }
 
         public void Show(string nextPage, FreeCombatHudSnapshot snapshot)

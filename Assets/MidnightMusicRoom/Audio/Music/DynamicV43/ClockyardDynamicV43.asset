@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e1889467430043d79633931153b6334, type: 3}
+  m_Name: ClockyardDynamicV43
+  m_EditorClassIdentifier: Assembly-CSharp::MidnightMusicRoom.DynamicMusicArrangement
+  enabledForPlayback: 1
+  stems:
+  - id: Drums
+    intro: {fileID: 8300000, guid: 247ad88cafd6241dbb600ada74afc3c1, type: 3}
+    loop: {fileID: 8300000, guid: c0998455c773b4562a5e573cbb9f9e64, type: 3}
+    output: {fileID: 1549850477195714176, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 1
+    storyStage: 1
+    reward: 0
+  - id: Bass
+    intro: {fileID: 8300000, guid: 7e2009176388540d6a849493e9d80bff, type: 3}
+    loop: {fileID: 8300000, guid: 38b6bec7f2e1047fcab846992a08baaa, type: 3}
+    output: {fileID: 2078816711738478787, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.85
+    storyStage: 1
+    reward: 0
+  - id: Guitar
+    intro: {fileID: 8300000, guid: 4340295441b224cd7a9db5992582aa58, type: 3}
+    loop: {fileID: 8300000, guid: b20e9391055c94d85b4b20a78088a2e2, type: 3}
+    output: {fileID: 946222976137793132, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.65
+    storyStage: 0
+    reward: 4
+  - id: Keyboard
+    intro: {fileID: 8300000, guid: 761cc149fdb194acf8fb9ab288f35006, type: 3}
+    loop: {fileID: 8300000, guid: a5033a1d16c3a4661821bb52efab9795, type: 3}
+    output: {fileID: -1019463039395841642, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.8
+    storyStage: 3
+    reward: 0
+  - id: Percussion
+    intro: {fileID: 8300000, guid: e72a622c93c8049a0bc5010df3c4562a, type: 3}
+    loop: {fileID: 8300000, guid: 53cb8f9ffdb46480f9642a9878d1e660, type: 3}
+    output: {fileID: 2380732408097117440, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 1
+    storyStage: 1
+    reward: 0
+  - id: Bell
+    intro: {fileID: 8300000, guid: 27faf56b3f03e4fba866cad6d3a1f9a0, type: 3}
+    loop: {fileID: 8300000, guid: c30d0b1ccb491452597f8488c182b57b, type: 3}
+    output: {fileID: 8141386079875036113, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.7
+    storyStage: 1
+    reward: 0
+  - id: Woodblock
+    intro: {fileID: 8300000, guid: 5aff1babf12d9483a91726ed77a13cd8, type: 3}
+    loop: {fileID: 8300000, guid: d76e1703dc0f3485984e123669d1e46e, type: 3}
+    output: {fileID: 4748755063328922773, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.45
+    storyStage: 0
+    reward: 1
+  - id: Flourish
+    intro: {fileID: 8300000, guid: 05b49f69cf5e3440e9985e954fa06dea, type: 3}
+    loop: {fileID: 8300000, guid: bc74d6a20508a4720bf1b9653ab22cca, type: 3}
+    output: {fileID: 7652139185954144388, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 0.5
+    storyStage: 0
+    reward: 2
+  - id: Synth
+    intro: {fileID: 8300000, guid: 252cdce2c7878481eab7a0a72ca5491f, type: 3}
+    loop: {fileID: 8300000, guid: 13194ba790b7d4ddcbf6676249e7e875, type: 3}
+    output: {fileID: 4925603314872022096, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 1
+    storyStage: 4
+    reward: 0
+  - id: FX
+    intro: {fileID: 8300000, guid: 8f5284fd02c0c452f82db630d8f919f8, type: 3}
+    loop: {fileID: 8300000, guid: a66013c5a7c734eeca822c913743aa6e, type: 3}
+    output: {fileID: -2604086840977407118, guid: 0a1ff96df906d46739af5f15182fe6ad, type: 2}
+    gain: 1
+    storyStage: 4
+    reward: 0
+  masterGain: 0.45
+  fadeInBeats: 1
+  fadeOutBeats: 2
+  woodblockStreak: 3
+  flourishMinimumJudgments: 4
+  guitarPerfectStreak: 6
+  flourishRatio: 0.7
+  rewardWindowBeats: 8
+  idleReleaseBeats: 8
+  missesBeforeRelease: 2

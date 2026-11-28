@@ -13,7 +13,7 @@ namespace MidnightMusicRoom
         public int RunEnemyCount => EntranceTutorialConfigured ? (ConnectedRoute ? 5 : 2) :
             ConnectedRoute ? TotalEnemies + MappedWaveSize(false) + MappedWaveSize(true) : TotalEnemies;
         int MappedWaveSize(bool chapel) => Mathf.Min(TotalEnemies, chapel ? 1 : 2);
-        public Vector3 SideExit => MapPoint(19,14.48f);
+        public Vector3 SideExit => MapPoint(19,14.48f)+ClockyardBossHallLayout.ExitShift;
         public bool FirstDoorOpen => entryDoor != null && entryDoor.Open;
         public bool ChapelDoorOpen => chapelDoor != null && chapelDoor.Open;
         public bool FinalDoorOpen => sideDoor != null && sideDoor.Open;
@@ -73,12 +73,12 @@ namespace MidnightMusicRoom
             BuildApproachRamp(linkedMap.transform);
             var outerStep=GameObject.CreatePrimitive(PrimitiveType.Cube);
             outerStep.name="06_ExitLanding";outerStep.transform.SetParent(linkedMap.transform,false);
-            outerStep.transform.localPosition=ClockyardRouteGeometry.ExpandLocal(new Vector3(19*ChoirCell,-.11f,14.71f*ChoirCell),ChoirCell);
+            outerStep.transform.localPosition=ClockyardRouteGeometry.ExpandLocal(new Vector3(19*ChoirCell,-.11f,14.71f*ChoirCell),ChoirCell)+ClockyardBossHallLayout.ExitShift;
             outerStep.transform.localScale=new Vector3(1.22f,.22f,.65f);
             outerStep.GetComponent<Renderer>().sharedMaterial=linkedMap.transform.Find("01_StaticArchitecture/StoneFloor").GetComponent<Renderer>().sharedMaterial;
             var endRail=GameObject.CreatePrimitive(PrimitiveType.Cube);
             endRail.name="06_ExitLanding_Parapet";endRail.transform.SetParent(linkedMap.transform,false);
-            endRail.transform.localPosition=ClockyardRouteGeometry.ExpandLocal(new Vector3(19*ChoirCell,.40f,15.02f*ChoirCell),ChoirCell);
+            endRail.transform.localPosition=ClockyardRouteGeometry.ExpandLocal(new Vector3(19*ChoirCell,.40f,15.02f*ChoirCell),ChoirCell)+ClockyardBossHallLayout.ExitShift;
             endRail.transform.localScale=new Vector3(1.28f,.8f,.12f);
             endRail.GetComponent<Renderer>().sharedMaterial=outerStep.GetComponent<Renderer>().sharedMaterial;
             ResetCampaign();
@@ -164,7 +164,7 @@ namespace MidnightMusicRoom
             }
             var trigger=chapel?new Bounds(MapPoint(11.7f,10),new Vector3(3.0f,3,5.4f)):
                 ClockyardBeatStairRoute.ArenaTrigger;
-            var arena=chapel?new Bounds(MapPoint(15.5f,9.5f),new Vector3(11.6f,4,11.6f)):
+            var arena=chapel?ClockyardBossHallLayout.FightBounds:
                 ClockyardBeatStairRoute.ArenaBounds;
             encounter.SetMappedWave(trigger,arena,slots);
             Physics.SyncTransforms();
@@ -207,7 +207,7 @@ namespace MidnightMusicRoom
         bool RouteGoalReached()
         {
             if(!linkedMap)return ExitReady && Vector3.Distance(PlayerRoot.position,exit)<.95f;
-            return Section==ClockyardSection.SideExit && FinalDoorOpen && PlayerPosition.z>=MapPoint(0,14.43f).z && Vector3.Distance(PlayerPosition,SideExit)<.68f;
+            return Section==ClockyardSection.SideExit && FinalDoorOpen && PlayerPosition.z>=MapPoint(0,14.43f).z+ClockyardBossHallLayout.ExitDeltaZ && Vector3.Distance(PlayerPosition,SideExit)<.68f;
         }
 
         string RouteObjective(string original)

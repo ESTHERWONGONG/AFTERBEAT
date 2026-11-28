@@ -9,6 +9,7 @@ namespace MidnightMusicRoom
     public sealed class CombatPhrasePresentation : MonoBehaviour
     {
         const int MaxLinks = 6;
+        const float BeatHitCelebrationSeconds = .50f;
         RectTransform canvasRoot, phraseRoot, cueRoot, inputRoot;
         CanvasGroup phraseGroup, cueGroup, inputGroup;
         TextMeshProUGUI phraseTitle, inputGrade, contactGrade, queueLabel, cueKey, cueTitle;
@@ -109,7 +110,7 @@ namespace MidnightMusicRoom
                 cueWorld = recipient.position + Vector3.up * recipientHeight;
                 cueOpened = now; cueTarget = game.BeatHitTargetSongTime; cueSerial++;
                 successAt = failureAt = -100;
-                cueTitle.text = "BEAT HIT"; cueKey.text = "O";
+                cueTitle.text = "BEAT HIT\n<size=12>O · WHEN RINGS MEET</size>"; cueKey.text = "O";
             }
             else if (name == "BeatHit") StartSuccess(now);
             else if (name == "BeatHitMiss")
@@ -237,7 +238,7 @@ namespace MidnightMusicRoom
         {
             bool pending = game.BeatHitPending && recipient;
             float successAge = (float)(now - successAt), failureAge = (float)(now - failureAt);
-            bool success = successAge >= 0 && successAge < .42f;
+            bool success = successAge >= 0 && successAge < BeatHitCelebrationSeconds;
             bool failure = failureAge >= 0 && failureAge < .22f;
             BeatHitBurstVisible = success;
             if (!pending && !success && !failure) { cueGroup.alpha = 0; return; }
@@ -254,17 +255,23 @@ namespace MidnightMusicRoom
             var canvas = canvasRoot.GetComponentInParent<Canvas>();
             Camera uiCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRoot, point, uiCamera, out var local)) { cueGroup.alpha = 0; return; }
+            float unit = Mathf.Min(canvasRoot.rect.height / 900f, canvasRoot.rect.width / 800f);
+            // Keep both circles AND the instruction readable near the viewport edge.
+            // This only shifts the overlay; the recipient and DSP hit target are untouched.
+            Rect safe = canvasRoot.rect;
+            local.x = Mathf.Clamp(local.x, safe.xMin + 130 * unit, safe.xMax - 130 * unit);
+            local.y = Mathf.Clamp(local.y, safe.yMin + 120 * unit, safe.yMax - 170 * unit);
             cueRoot.anchoredPosition = local;
-            cueRoot.localScale = Vector3.one * Mathf.Min(canvasRoot.rect.height / 900f, canvasRoot.rect.width / 800f);
+            cueRoot.localScale = Vector3.one * unit;
             cueGroup.alpha = 1;
             CueConvergence = Mathf.Clamp01((float)((now - cueOpened) / Math.Max(.001, cueTarget - cueOpened)));
             float targetAge = (float)(now - cueTarget);
             // White coincidence is just a timing target. Gold sparks require the actual damage event.
             float coincidence = pending ? Mathf.Clamp01(1 - Mathf.Abs(targetAge) / .065f) : 0;
-            rings.SetCue(CueConvergence, coincidence, success ? successAge / .42f : -1, failure ? failureAge / .22f : -1);
+            rings.SetCue(CueConvergence, coincidence, success ? successAge / BeatHitCelebrationSeconds : -1, failure ? failureAge / .22f : -1);
             cueKey.enabled = pending;
             cueTitle.color = LessonGoldMesh.Alpha(success ? LessonGoldMesh.Pale : LessonGoldMesh.Gold,
-                success ? 1 - Mathf.SmoothStep(0, 1, successAge / .42f) : failure ? 1 - failureAge / .22f : .93f);
+                success ? 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, BeatHitCelebrationSeconds, successAge)) : failure ? 1 - failureAge / .22f : 1);
         }
 
         public void ResetPresentation()
@@ -312,7 +319,7 @@ namespace MidnightMusicRoom
             cueGroup = cueRoot.gameObject.AddComponent<CanvasGroup>(); cueGroup.interactable = cueGroup.blocksRaycasts = false;
             rings = cueRoot.gameObject.AddComponent<BeatHitConvergenceGraphic>(); rings.raycastTarget = false;
             cueKey = Label("BeatHitKey", cueRoot, Vector2.zero, new Vector2(64, 64), "O", 34, font, TextAlignmentOptions.Center, true);
-            cueTitle = Label("BeatHitLabel", cueRoot, new Vector2(0, 130), new Vector2(240, 30), "BEAT HIT", 18, font, TextAlignmentOptions.Center, true);
+            cueTitle = Label("BeatHitLabel", cueRoot, new Vector2(0, 135), new Vector2(240, 50), "BEAT HIT", 18, font, TextAlignmentOptions.Center, true);
             // Bright world lights may sit behind the cue. Own this small outline material;
             // the shared font, original Combo material, and every other label stay unchanged.
             if (cueTitle.fontSharedMaterial)
@@ -322,7 +329,9 @@ namespace MidnightMusicRoom
                 cueTitleMaterial.SetFloat("_OutlineWidth", .16f);
                 cueTitleMaterial.EnableKeyword("OUTLINE_ON");
                 cueTitle.fontSharedMaterial = cueTitleMaterial;
+                cueKey.fontSharedMaterial = cueTitleMaterial;
                 cueTitle.UpdateMeshPadding();
+                cueKey.UpdateMeshPadding();
             }
         }
 
@@ -402,6 +411,7 @@ namespace MidnightMusicRoom
             {
                 float t = Mathf.Clamp01(burst), fade = (1 - t) * (1 - t);
                 LessonGoldMesh.Arc(v, c, radius + 27 * Mathf.Sin(t * Mathf.PI * .5f), 0, 360, 3 * (1 - t) + .6f, LessonGoldMesh.Alpha(LessonGoldMesh.Gold, fade));
+                LessonGoldMesh.Arc(v, c, radius + 52 * t, 0, 360, 1.8f * (1 - t) + .4f, LessonGoldMesh.Alpha(LessonGoldMesh.Pale, fade * .7f));
                 for (int i = 0; i < 12; i++)
                 {
                     float a = i * Mathf.PI / 6 + .13f;
@@ -421,8 +431,11 @@ namespace MidnightMusicRoom
                 return;
             }
             var gold = LessonGoldMesh.Alpha(LessonGoldMesh.Gold, .95f);
-            LessonGoldMesh.Arc(v, c, radius, 0, 360, 2.1f + coincidence, gold);
             float approaching = Mathf.Lerp(106, radius, convergence);
+            var shadow = new Color(.025f, .018f, .012f, .82f);
+            LessonGoldMesh.Arc(v, c, radius, 0, 360, 6.4f + coincidence, shadow);
+            LessonGoldMesh.Arc(v, c, approaching, 0, 360, 7, shadow);
+            LessonGoldMesh.Arc(v, c, radius, 0, 360, 2.4f + coincidence, gold);
             LessonGoldMesh.Arc(v, c, approaching, 0, 360, 2.8f, LessonGoldMesh.Alpha(LessonGoldMesh.Pale, .75f + coincidence * .25f));
             for (int i = 0; i < 4; i++)
             {

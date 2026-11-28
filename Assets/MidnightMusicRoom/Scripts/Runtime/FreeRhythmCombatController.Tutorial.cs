@@ -69,6 +69,7 @@ namespace MidnightMusicRoom
 
         void PrepareRouteActor(FreeEnemy enemy, bool selected, int maxHealth)
         {
+            ResetPerformanceActor(enemy);
             enemy.MaxHealth = Mathf.Max(1, maxHealth);
             enemy.Health = selected ? enemy.MaxHealth : 0;
             enemy.Telegraphing = false; enemy.ResolveBeat = -1;
@@ -97,7 +98,7 @@ namespace MidnightMusicRoom
             }
             var trigger = chapel ? new Bounds(MapPoint(11.7f, 10), new Vector3(3, 3, 5.4f)) :
                 ClockyardBeatStairRoute.ArenaTrigger;
-            var arena = chapel ? new Bounds(MapPoint(15.5f, 9.5f), new Vector3(11.6f, 4, 11.6f)) :
+            var arena = chapel ? ClockyardBossHallLayout.FightBounds :
                 ClockyardBeatStairRoute.ArenaBounds;
             encounter.SetMappedWave(trigger, arena, slots);
             Physics.SyncTransforms();

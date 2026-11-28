@@ -31,7 +31,7 @@ namespace MidnightMusicRoom
                     {
                         if (connected && ((c.Z == -2 && d.Z < 0 && c.X >= 2 && c.X <= 4) ||
                             (c.Z == routeExit.Z && c.X == routeExit.X && d.Z > 0))) continue;
-                        if(connected&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                        if(connected&&(ClockyardBeatStairRoute.ReplacedCell(c)||ClockyardBossHallLayout.OldHallCell(c.X)))continue;
                         var p = new Vector3((c.X + d.X * .5f) * cellSize, connected?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*cellSize,cellSize):0, (c.Z + d.Z * .5f) * cellSize);
                         bool extendedWall=connected&&((c.X==2&&d.X<0&&c.Z>=6&&c.Z<=21)||(c.Z==27&&d.Z>0&&c.X>=9&&c.X<=28));
                         bool turnWall=connected&&((c.X>=26&&c.X<=33&&c.Z>=28&&c.Z<=32)||(c.X==28&&d.X>0&&c.Z>=25&&c.Z<=27));
@@ -47,15 +47,15 @@ namespace MidnightMusicRoom
             b.Table("BC1_01_OfferingTable", P(new Vector3(cellSize, 0, 2.5f * cellSize)), -90, new Vector3(2.15f, .8f, 1.02f));
             b.Table("BC1_02_PrayerCabinet", P(new Vector3(2 * cellSize, 0, 11 * cellSize)), 0, new Vector3(5.7f, .8f, 1.02f));
             b.Table("BC1_03_ReliquaryTable", P(new Vector3(6.5f * cellSize, 0, 6.5f * cellSize)), 0, new Vector3(4.55f, .8f, 2.15f));
-            b.CoveredMarker("BC1_06_SmallMarker", P(new Vector3(16 * cellSize, 0, 7 * cellSize)), 0, new Vector3(.95f, 2.6f, .95f));
+            if(!connected)b.CoveredMarker("BC1_06_SmallMarker", P(new Vector3(16 * cellSize, 0, 7 * cellSize)), 0, new Vector3(.95f, 2.6f, .95f));
             b.Arch("04_ChurchThreshold", P(new Vector3(10.5f * cellSize, 0, 10 * cellSize)), 90, .89f);
-            b.Facade(P(new Vector3((connected?18:14) * cellSize, 0, (connected?14.55f:12.55f) * cellSize)), 0, 7.2f, 10.8f);
+            b.Facade(P(new Vector3((connected?18:14) * cellSize, 0, (connected?14.55f:12.55f) * cellSize))+(connected?ClockyardBossHallLayout.ExitShift:Vector3.zero), 0, 7.2f, 10.8f);
             if (connected)
             {
                 var middleGate=b.Exit(P(new Vector3(10.5f*cellSize,0,10*cellSize)),90);
                 middleGate.transform.parent.name="04_ThresholdDoors";
             }
-            var sideGate=b.Exit(P(new Vector3((connected?19:15) * cellSize, 0, (connected?14.38f:12.38f) * cellSize)), 0);
+            var sideGate=b.Exit(P(new Vector3((connected?19:15) * cellSize, 0, (connected?14.38f:12.38f) * cellSize))+(connected?ClockyardBossHallLayout.ExitShift:Vector3.zero), 0);
             if (connected) sideGate.transform.parent.name="06_SideDoors";
             if (!connected)
             {
@@ -76,7 +76,7 @@ namespace MidnightMusicRoom
                 b.Lighting(new Vector3(9.0f, 7.8f, 10.0f), new Vector3(9.2f, 0, 11.2f));
                 b.Backgrounds(new Vector3(2.7f, 0, 46));
             }
-            if (connected) { ClockyardSurfaceFinish.Attach(b.root); ClockyardMusicalAccents.Attach(b.root); ClockyardDetailPass.Attach(b.root); }
+            if (connected) { ClockyardSurfaceFinish.Attach(b.root); ClockyardMusicalAccents.Attach(b.root); ClockyardDetailPass.Attach(b.root); ClockyardBossHallExpansion.Build(b.root); }
             return b.root;
         }
 
@@ -160,7 +160,7 @@ namespace MidnightMusicRoom
                 }
                 foreach (var c in cells)
                 {
-                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    if(tiered&&(ClockyardBeatStairRoute.ReplacedCell(c)||ClockyardBossHallLayout.OldHallCell(c.X)))continue;
                     float x=c.X*size+floorOffset.x,z=c.Z*size+floorOffset.z,h=size*.5f;
                     if(tiered&&ClockyardRouteGeometry.IsStairCell(c))
                     {
@@ -186,14 +186,14 @@ namespace MidnightMusicRoom
                 root.AddComponent<FloorPulse>().ConfigureStone(new[]{floor.GetComponent<Renderer>()},Stone,size);
                 foreach(var c in cells)
                 {
-                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    if(tiered&&(ClockyardBeatStairRoute.ReplacedCell(c)||ClockyardBossHallLayout.OldHallCell(c.X)))continue;
                     float y=tiered?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*size,size):0;
                     Cube("Foundation",geometry,new Vector3(c.X*size,y-.31f,c.Z*size)+floorOffset,new Vector3(size,.60f,size),wall);
                 }
                 var footprint=new HashSet<Cell>(cells);
                 foreach(var c in cells)foreach(var d in new[]{new Cell(1,0),new Cell(-1,0),new Cell(0,1),new Cell(0,-1)})if(!footprint.Contains(c+d))
                 {
-                    if(tiered&&ClockyardBeatStairRoute.ReplacedCell(c))continue;
+                    if(tiered&&(ClockyardBeatStairRoute.ReplacedCell(c)||ClockyardBossHallLayout.OldHallCell(c.X)))continue;
                     float y=tiered?ClockyardRouteGeometry.FloorHeight((c.X+.4999f)*size,size):0;
                     Cube("Substructure_IntoFog",geometry,new Vector3((c.X+d.X*.5f)*size,y-2.8f,(c.Z+d.Z*.5f)*size)+floorOffset,d.X==0?new Vector3(size,5.2f,.35f):new Vector3(.35f,5.2f,size),wall);
                 }
@@ -425,7 +425,8 @@ namespace MidnightMusicRoom
 
             public void DownstairsHall()
             {
-                float minX=43.5f*size,maxX=53.5f*size,minZ=25.5f*size,maxZ=35.5f*size;
+                // A small suspended clock canopy retains the existing 6m fall aperture below the tall outer vault.
+                float minX=49*size-2.4f,maxX=49*size+2.4f,minZ=31*size-2.4f,maxZ=31*size+2.4f;
                 float roof=6.2f-ClockyardRouteGeometry.LowerDrop;
                 float hatchX=49*size,hatchZ=31*size,half=1.8f;
                 void Slab(float x0,float x1,float z0,float z1)
@@ -446,7 +447,7 @@ namespace MidnightMusicRoom
                 }
                 foreach(float x in new[]{36f,40f})
                     Lantern(ClockyardRouteGeometry.PlaceExpanded(new Vector3(x*size,4.15f,32.05f*size),size));
-                foreach(float z in new[]{8f,12.5f})Arch("V19_LowerHallWallNiche",ClockyardRouteGeometry.ExpandLocal(new Vector3(20.25f*size,0,z*size),size),90,.89f);
+                // Lower side niches are replaced by the measured full-length Boss arcades.
                 Lantern(ClockyardRouteGeometry.ExpandLocal(new Vector3(12.1f*size,4.7f,6.2f*size),size));
                 Lantern(ClockyardRouteGeometry.ExpandLocal(new Vector3(19.7f*size,4.7f,12.7f*size),size));
                 Point("V19_LowerHallSoftMoon",lights,ClockyardRouteGeometry.ExpandLocal(new Vector3(15.5f*size,4.2f,9.5f*size),size),Moon,5.5f,10);

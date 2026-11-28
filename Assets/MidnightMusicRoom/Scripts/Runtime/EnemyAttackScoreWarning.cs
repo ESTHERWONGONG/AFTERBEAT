@@ -19,9 +19,12 @@ namespace MidnightMusicRoom
         bool previousForceOff;
         static readonly int Score = Shader.PropertyToID("_Score");
         static readonly int Footprint = Shader.PropertyToID("_Footprint");
+        static readonly int ThreatTint = Shader.PropertyToID("_ThreatTint");
 
         public bool Visible => face && face.enabled;
         public float Progress { get; private set; }
+        public bool Unblockable { get; private set; }
+        public Color ThreatColor { get; private set; }
 
         public static EnemyAttackScoreWarning Attach(FreeRhythmCombatController controller,
             FreeRhythmCombatController.FreeEnemy owner, int instrumentIndex)
@@ -71,7 +74,8 @@ namespace MidnightMusicRoom
         void LateUpdate()
         {
             if (!signal || !face) return;
-            if (!signal.enabled || !enemy.HeavyStrike || enemy.ResolveBeat<0 || game.Clock == null || game.Clock.Track == null)
+            if (!game.HasStarted || game.Paused || game.Rules.Dead || game.Rules.Won ||
+                !signal.enabled || !enemy.HeavyStrike || enemy.ResolveBeat<0 || game.Clock == null || game.Clock.Track == null)
             {
                 face.enabled=false;
                 activeResolve=-1;
@@ -95,6 +99,9 @@ namespace MidnightMusicRoom
             float angle=Mathf.Atan2(local.x,local.z)/(2*Mathf.PI);
             props.SetVector(Score,new Vector4(Progress,Mathf.Exp(-Mathf.Clamp01(game.Clock.Phase)*7),instrument,angle));
             props.SetVector(Footprint,new Vector4(enemy.Slam.Active?0:1,game.EnemyStrikeHalfAngle(enemy)*Mathf.Deg2Rad,0,0));
+            Unblockable=game.AttackUnblockable(enemy);
+            ThreatColor=Unblockable?new Color(1.95f,.16f,.06f,1):new Color(1.60f,1.02f,.28f,1);
+            props.SetColor(ThreatTint,ThreatColor);
             face.SetPropertyBlock(props);
             face.enabled=true;
         }

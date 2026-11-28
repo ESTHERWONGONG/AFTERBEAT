@@ -77,7 +77,7 @@ namespace MidnightMusicRoom
                 float gap=unit*Mathf.Lerp(.92f,.38f,ease);
                 var gold=new Color(1.62f,1.22f,.64f,1);
                 var blue=new Color(.49f,1.02f,1.44f,.93f);
-                Color outside=riposte?gold:blue;
+                Color outside=echo?blue:gold;
                 float angle=riposte?24f:Mathf.Lerp(16f,0,ease);
                 DrawCard(sign.left,point-view.right*gap,view.rotation*Quaternion.Euler(0,0,angle),unit*.73f,outside);
                 DrawCard(sign.right,point+view.right*gap,view.rotation*Quaternion.Euler(0,180,-angle),unit*.73f,outside);

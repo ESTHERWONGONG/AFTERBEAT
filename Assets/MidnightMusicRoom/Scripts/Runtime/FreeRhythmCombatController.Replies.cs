@@ -44,7 +44,7 @@ namespace MidnightMusicRoom
         internal FreeEnemy LastParriedEnemy { get; private set; }
         internal int EchoCueCount => echoCues;
         internal int NextGuardBeat => IncomingGuardBeat();
-        internal bool AdvertisesGuard(FreeEnemy enemy) => enemy.IsAlive && !IsBossSlam(enemy) && enemy.Telegraphing && enemy.ResolveBeat >= 0 && HasCombatLineTo(enemy);
+        internal bool AdvertisesGuard(FreeEnemy enemy) => enemy.IsAlive && !IsBossSlam(enemy) && !IsUnblockable(enemy) && enemy.Telegraphing && enemy.ResolveBeat >= 0 && HasCombatLineTo(enemy);
         public bool ParryPending => IncomingGuardBeat() >= 0;
         public string DuelPrompt
         {
@@ -160,12 +160,12 @@ namespace MidnightMusicRoom
             beatHitTarget = target;
             beatHitBeat = plan.ContactBeat + 1;
             beatHitAfterHeavy=plan.Kind==RhythmAttackKind.Heavy;
-            // Snapshot only this real linked P contact. Later motion cannot mint chase distance.
+            // Snapshot this real linked contact. Later motion cannot mint chase distance.
             beatHitHeavyContactPosition=target.Root.position;
             Vector3 contactOffset=Vector3.ProjectOnPlane(target.Root.position-PlayerPosition,Vector3.up);
             beatHitHeavyContactRange=contactOffset.magnitude;
             beatHitHeavyPushDirection=contactOffset.sqrMagnitude>.0001f?contactOffset.normalized:facing;
-            beatHitHeavyPushBudget=beatHitAfterHeavy?LastKnockbackDistance:0;
+            beatHitHeavyPushBudget=LastKnockbackDistance;
             beatHitHeavyHurtStamp=target.HurtAt;
             beatHitHeavyPlayerPosition=PlayerPosition;
             // Martelo returns its own native root after contact. This bounded recovery is not enemy flight.
@@ -230,14 +230,17 @@ namespace MidnightMusicRoom
             Vector3 toTarget=beatHitTarget.Root.position-PlayerPosition;toTarget.y=0;
             Face(toTarget,true);beatHitApproachDirection=facing;
             float limit=.35f;
-            if(beatHitAfterHeavy&&beatHitTarget.IsAlive)
+            if(beatHitTarget.IsAlive)
             {
                 float travel=Mathf.Clamp(beatHitTarget.RecoilTravel,0,beatHitHeavyPushBudget);
                 Vector3 expected=beatHitHeavyContactPosition+beatHitHeavyPushDirection*travel;
                 float unexplainedTravel=Vector3.ProjectOnPlane(beatHitTarget.Root.position-expected,Vector3.up).magnitude;
-                limit=HeavyReplyApproachLimit(beatHitHeavyContactRange,beatHitHeavyPushBudget,travel,
-                    toTarget.magnitude,unexplainedTravel,Mathf.Abs(beatHitTarget.HurtAt-beatHitHeavyHurtStamp),
-                    Mathf.Clamp(Vector3.Dot(beatHitHeavyPlayerPosition-PlayerPosition,beatHitHeavyPushDirection),0,beatHitHeavyRecoveryBudget));
+                if(beatHitAfterHeavy)
+                    limit=HeavyReplyApproachLimit(beatHitHeavyContactRange,beatHitHeavyPushBudget,travel,
+                        toTarget.magnitude,unexplainedTravel,Mathf.Abs(beatHitTarget.HurtAt-beatHitHeavyHurtStamp),
+                        Mathf.Clamp(Vector3.Dot(beatHitHeavyPlayerPosition-PlayerPosition,beatHitHeavyPushDirection),0,beatHitHeavyRecoveryBudget));
+                else if(unexplainedTravel < .08f && Mathf.Abs(beatHitTarget.HurtAt-beatHitHeavyHurtStamp)<.001f)
+                    limit += Mathf.Min(.27f,travel);
             }
             beatHitApproachPlanned=beatHitApproachRemaining=HasCombatLineTo(beatHitTarget)?Mathf.Min(limit,Mathf.Max(0,toTarget.magnitude-.60f)):0;
             beatHitApproachConsumed=0;beatHitApproachStart=now;
@@ -370,11 +373,15 @@ namespace MidnightMusicRoom
             if(!killedByBase)target.Health=Mathf.Max(0,target.Health-result.Damage);
             GainConfirmedOContact(beat);
             // The base contact has already played the one character hurt voice.
-            if(!killedByBase)
+            // Damage/bonus still settle, but a committed native rush or airborne slam must finish its motion.
+            bool protectedNative=target.IsAlive&&(target.Slam.Active||target.BossRushActive);
+            if(!killedByBase&&!protectedNative)
             {
                 target.HurtAt=localTime;
                 if(target.Charging){target.ChargeInterruptions++;target.StrikeFX?.Interrupt();GameplayEvent?.Invoke("EnemyChargeInterrupted");}
-                target.PhraseStep=0;target.HeavyStrike=false;target.Telegraphing=false;target.ResolveBeat=-1;
+                if(target.IsBoss && target.Telegraphing)target.PhraseStep=(target.PhraseStep+1)%3;
+                else if(!target.IsBoss)target.PhraseStep=0;
+                target.HeavyStrike=false;target.Telegraphing=false;target.ResolveBeat=-1;
                 target.Warning.enabled=false;target.HeavyReaction=true;
                 target.UppercutReaction=target.PuppetMotion!=null&&target.PuppetMotion.heavyHitClip!=null;
                 target.Slam.Cancel();target.HitHold=.055f;
@@ -427,6 +434,7 @@ namespace MidnightMusicRoom
                 return false;
             }
             guardBeat = incoming;
+            perfectGuardBeat = Math.Abs(now - SongAt(incoming)) <= Rules.PerfectWindow ? incoming : -1;
             return true;
         }
 
@@ -446,7 +454,8 @@ namespace MidnightMusicRoom
                 Feedback = "Cymbal guard staggered · counter next beat";
                 ReplySound(1.20f);
                 GameplayEvent?.Invoke("Parry");
-                GameplayEvent?.Invoke("CounterReady");
+                if (perfectGuardBeat == parriedBeat) OpenCounterOpportunity(enemy, "PerfectParry");
+                else Feedback = "Guarded · strike in the opening";
                 return;
             }
             ClearAttackReply();
@@ -470,6 +479,7 @@ namespace MidnightMusicRoom
                 enemy.StaggerUntil = Mathf.Max(enemy.StaggerUntil,localTime + 1.2f);
                 audioSystem.Hit(true, true);
                 Feedback = "Echo complete · puppet staggered";
+                OpenCounterOpportunity(enemy, "");
             }
             else Feedback = "Echo broken";
             GameplayEvent?.Invoke(success ? "EchoSuccess" : "EchoMiss");

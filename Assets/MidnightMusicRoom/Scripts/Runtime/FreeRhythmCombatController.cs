@@ -91,6 +91,14 @@ namespace MidnightMusicRoom
         public int LastAttackDamage { get; private set; }
         public float LastKnockbackDistance { get; private set; }
         public bool PoweredAttackActive => visualAttack != null && poweredAttackIds.Contains(visualAttack.Id);
+        // Authorization to press P and the stronger visual windup are separate contracts.
+        public bool FourthBeatVisualWindup => visualAttack != null && !UsesHeavyCharge &&
+            CombatPerformanceRules.FourthBeatHeavy(visualAttack.Kind == RhythmAttackKind.Heavy,
+                visualAttack.OnBeat, visualAttack.ContactBeat, musicTrack.beatsPerBar);
+        bool HeavyVisualAccent(RhythmAttackPlan plan) => plan != null &&
+            (UsesHeavyCharge ? poweredAttackIds.Contains(plan.Id) :
+                CombatPerformanceRules.FourthBeatHeavy(plan.Kind == RhythmAttackKind.Heavy,
+                    plan.OnBeat, plan.ContactBeat, musicTrack.beatsPerBar));
         string grooveToast = "";
         float grooveToastUntil = -100;
         AudioSource grooveSource;
@@ -253,7 +261,7 @@ namespace MidnightMusicRoom
         CombatImpactPresentation impact;
         WorldContactJudgment worldJudgments;
         Transform leftFist, rightFist, kickFoot;
-        readonly Queue<(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool killed, bool left, bool onBeat, bool perfect)> contactEffects = new();
+        readonly Queue<(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool killed, bool left, bool onBeat, bool perfect, bool fourth, bool counter)> contactEffects = new();
         public Vector3 LastImpactPoint { get; private set; }
         public int WallImpacts { get; private set; }
         Renderer exitPanel;
@@ -382,6 +390,7 @@ namespace MidnightMusicRoom
             impact = CombatImpactPresentation.Create(this, hud);
             combatHurtVoices = CombatHurtVoices.Attach(this);
             worldJudgments = WorldContactJudgment.Attach(this);
+            CombatPerformancePresentation.Attach(this,hud);
             foreach (var bone in girlVisual.GetComponentsInChildren<Transform>(true))
             {
                 switch (bone.name)
@@ -407,7 +416,7 @@ namespace MidnightMusicRoom
             if (Paused) { Paused = false; CameraRig.SetPaused(false); }
             Rules.Reset(); HasStarted = true; localTime = 0;
             contactEffects.Clear(); worldJudgments?.Clear(); WallImpacts = 0;
-            ResetReplies(); Groove.Reset(); ResetLightCharge(); grooveMovement.Reset(); poweredAttackIds.Clear();
+            ResetReplies(); ResetCombatPerformance(); Groove.Reset(); ResetLightCharge(); grooveMovement.Reset(); poweredAttackIds.Clear();
             PoweredHeavyCount = PoweredHeavyHitCount = LastAttackDamage = 0; LastKnockbackDistance = 0;
             grooveToast = ""; grooveToastUntil = -100;
             if (grooveSource != null) grooveSource.Stop();
@@ -607,49 +616,60 @@ namespace MidnightMusicRoom
             if (lessonAttackIds.Contains(plan.Id)) { GameplayEvent?.Invoke("LessonPracticeContact"); return; }
             AttackContactCount++;LastContactBeat=plan.ContactBeat;
             LastContactErrorSeconds=Clock.AudioElapsed-scheduledContact;
-            bool powered = poweredAttackIds.Contains(plan.Id);
+            bool powered = UsesHeavyCharge && poweredAttackIds.Contains(plan.Id);
+            bool fourth = referenceGroundCombat && CombatPerformanceRules.FourthBeatHeavy(plan.Kind == RhythmAttackKind.Heavy, plan.OnBeat, plan.ContactBeat, musicTrack.beatsPerBar);
             FreeEnemy target = plan.Variant==RhythmAttackVariant.PursuitKick?ResolvePursuitContact(plan):FindAttackTarget(plan.Kind == RhythmAttackKind.Heavy ? heavyAttackRange : attackRange);
-            LastAttackDamage = 0; LastKnockbackDistance = 0;
+            LastAttackDamage = 0; LastKnockbackDistance = 0; LastFourthBeatHeavy = LastCounterHit = false;
             bool linkedHeavy=IsLinkedHeavyFinish(plan);
             var result=Rules.ResolveSequencedAttack(plan.SequenceStep,plan.Kind==RhythmAttackKind.Heavy,
                 plan.OnBeat,plan.Perfect,target!=null,linkedHeavy,plan.ContactBeat);
             if(!result.Accepted)return;
             GameplayEvent?.Invoke("AttackContact");
             if(target==null){RecordPursuitContact(plan,null);chainHits=0;MissedAttacks++;PresentContact(null,plan.Kind==RhythmAttackKind.Heavy,UsesHeavyCharge&&powered,false,plan.SequenceStep,plan.OnBeat,plan.Perfect);Feedback="Miss · move closer and keep the rhythm";GameplayEvent?.Invoke("Miss");return;}
-            LastAttackDamage = result.Damage + (powered ? 2 : 0);
+            bool counter = ConsumeCounter(target, plan);
+            LastAttackDamage = result.Damage + (powered ? 2 : 0) +
+                (referenceGroundCombat ? CombatPerformanceRules.Bonus(plan.OnBeat, plan.Perfect, fourth, counter) : 0);
             target.Health=Mathf.Max(0,target.Health-LastAttackDamage);RecordPursuitContact(plan,target);
             combatHurtVoices?.EnemyHurt(target,LastAttackDamage,plan.Kind==RhythmAttackKind.Heavy,target.Health==0);
-            bool chargeInterrupted = target.Charging && plan.OnBeat && !target.Slam.Active && !target.BossRushActive;
-            bool preserveWindup = target.Telegraphing && (!plan.OnBeat || (target.DesignId==1&&!target.Charging));
-            bool committed = target.IsAlive && ((target.Charging && !plan.OnBeat) || target.Slam.Active || target.BossRushActive || (target.DesignId==1&&target.Telegraphing&&!target.Charging));
+            bool poiseBroken = ApplyPerformancePoise(target, plan, fourth, counter);
+            bool resistsWindup = target.Telegraphing && (referenceGroundCombat ?
+                (target.DesignId==1 || target.IsBoss) && !poiseBroken && !fourth && !counter : target.DesignId==1 && !target.Charging);
+            bool chargeInterrupted = target.Charging && plan.OnBeat && !resistsWindup && !target.Slam.Active && !target.BossRushActive;
+            bool preserveWindup = target.Telegraphing && (!plan.OnBeat || resistsWindup);
+            bool committed = target.IsAlive && ((target.Charging && !plan.OnBeat) || target.Slam.Active || target.BossRushActive || resistsWindup);
             if (!committed) { target.HurtAt=localTime; target.PuppetMotion?.ClearLightChargeRecovery(); }
             GainLightCharge(plan);
-            if (powered) { PoweredHeavyHitCount++; GameplayEvent?.Invoke("PoweredHeavyHit"); }
+            // This existing counter is also the guided lesson's ordinary-P completion contract.
+            if (plan.Kind == RhythmAttackKind.Heavy) { PoweredHeavyHitCount++; if(UsesHeavyCharge) GameplayEvent?.Invoke("PoweredHeavyHit"); }
             bool strong=plan.Kind==RhythmAttackKind.Heavy;
+            bool burst = powered || fourth || counter;
+            float hitHold = CombatPerformanceRules.HitStop(strong, plan.OnBeat, plan.Perfect, fourth, counter);
             if (!committed)
             {
             if(!preserveWindup){target.Telegraphing=false;target.ResolveBeat=-1;target.Warning.enabled=false;}
             target.LightReactionDuration=plan.Perfect?.30f:plan.OnBeat?.24f:.09f;
-            target.HeavyReaction=strong&&plan.OnBeat;target.UppercutReaction=strong&&plan.OnBeat&&target.PuppetMotion!=null&&target.PuppetMotion.heavyHitClip!=null;target.Slam.Cancel();
-            target.StaggerUntil=localTime+(strong&&!plan.OnBeat ? .18f : powered ? .9f : strong ? (float)musicTrack.Interval(plan.ContactBeat)*1.1f : target.LightReactionDuration);
+            target.HeavyReaction=(strong||counter)&&plan.OnBeat;target.UppercutReaction=strong&&plan.OnBeat&&target.PuppetMotion!=null&&target.PuppetMotion.heavyHitClip!=null;target.Slam.Cancel();
+            target.StaggerUntil=Mathf.Max(target.StaggerUntil,localTime+(strong&&!plan.OnBeat ? .18f : burst ? (float)musicTrack.Interval(plan.ContactBeat)*1.6f : strong ? (float)musicTrack.Interval(plan.ContactBeat)*1.1f : target.LightReactionDuration));
             if(target.UppercutReaction&&target.PuppetMotion!=null)target.StaggerUntil=Mathf.Max(target.StaggerUntil,localTime+target.PuppetMotion.HeavyHitDuration);
             if(!preserveWindup)target.NextAttackBeat=Mathf.Max(target.NextAttackBeat,plan.ContactBeat+(strong&&plan.OnBeat?3:plan.OnBeat?2:1));
             Vector3 away = Vector3.ProjectOnPlane(target.Root.position - PlayerRoot.position, Vector3.up);
-            LastKnockbackDistance = strong ? (!plan.OnBeat ? .12f : powered ? heavyKnockbackDistance * 1.6f : Mathf.Min(.42f,heavyKnockbackDistance)) : plan.Perfect?lightKnockbackDistance*1.22727f:plan.OnBeat?lightKnockbackDistance:.06f;
-            float pushDuration = strong ? .15f : .16f;
+            LastKnockbackDistance = fourth || powered ? heavyKnockbackDistance * 1.6f : counter ? heavyKnockbackDistance :
+                strong ? (!plan.OnBeat ? .12f : Mathf.Min(plan.Perfect ? .55f : .42f,heavyKnockbackDistance)) :
+                plan.Perfect ? lightKnockbackDistance*1.22727f : plan.OnBeat ? lightKnockbackDistance : .06f;
+            float pushDuration = fourth ? .21f : strong ? .15f : .16f;
             float side = Vector3.Dot(target.Root.right, away.normalized);
             target.ReactionSide = Mathf.Abs(side) > .25f ? Mathf.Sign(side) :
                 fullBodyMotion != null && fullBodyMotion.PunchSide == "Left" ? 1 : -1;
-            target.HitHold = strong ? (plan.OnBeat ? (plan.Perfect ? .085f : .07f) : .025f) : plan.Perfect?.06f:plan.OnBeat?.045f:.012f;
+            target.HitHold = hitHold;
             target.BeginPush(away, LastKnockbackDistance, pushDuration, localTime + target.HitHold, true);
             if (chargeInterrupted)
             {
-                target.ChargeInterruptions++; target.PhraseStep=0; target.HeavyStrike=false;
+                target.ChargeInterruptions++; target.PhraseStep=target.IsBoss?2:0; target.HeavyStrike=false;
                 // A light interruption has a one-beat opening; a heavy hit keeps its full native Receiving clip.
                 if(!strong)target.UppercutReaction=false;
                 float opening=(float)musicTrack.Interval(plan.ContactBeat);
                 if(target.UppercutReaction&&target.PuppetMotion!=null)opening=Mathf.Max(opening,target.PuppetMotion.HeavyHitDuration);
-                target.StaggerUntil=localTime+opening;
+                target.StaggerUntil=Mathf.Max(target.StaggerUntil,localTime+opening);
                 target.NextAttackBeat=Math.Max(target.NextAttackBeat,plan.ContactBeat+Mathf.CeilToInt(opening/(float)musicTrack.Interval(plan.ContactBeat))+1);
                 if (!strong && target.IsAlive) target.PuppetMotion?.BeginLightChargeRecovery(localTime,target.StaggerUntil);
                 target.StrikeFX?.Interrupt(!strong && target.IsAlive); GameplayEvent?.Invoke("EnemyChargeInterrupted");
@@ -658,16 +678,17 @@ namespace MidnightMusicRoom
             else { LastKnockbackDistance=0; }
             if(strong)
             {
-                accentSource.pitch = powered ? .82f : 1;
-                accentSource.PlayOneShot(heavyContactSound, plan.OnBeat ? (powered ? .56f : .34f) : .12f);
+                accentSource.pitch = burst ? .82f : 1;
+                accentSource.PlayOneShot(heavyContactSound, plan.OnBeat ? (burst ? .44f : .28f) : .12f);
             }
             audioSystem.Hit(plan.OnBeat,plan.Perfect);
             // A linked third strike opens the cue; it is not the confirmed Beat Hit itself.
-            PresentContact(target, plan.Kind == RhythmAttackKind.Heavy, UsesHeavyCharge && powered, false, plan.SequenceStep, plan.OnBeat, plan.Perfect);
+            PresentPerformanceContact(target, fourth, counter);
+            PresentContact(target, plan.Kind == RhythmAttackKind.Heavy, burst, false, plan.SequenceStep, plan.OnBeat, plan.Perfect, fourth, counter);
             if(linkedHeavy)GameplayEvent?.Invoke("LinkedHeavyFinish");
             // Freeze only the visual contact pose: the shared DSP music clock keeps running.
-            frozenAttackPoseAge=.267f;visualHitstopUntil=localTime+(strong ? (plan.OnBeat ? (plan.Perfect ? .085f : .07f) : .025f) : plan.Perfect?.06f:plan.OnBeat?.045f:.012f);
-            Feedback=UsesHeavyCharge && powered ? "Empowered kick! Make room to move." :
+            frozenAttackPoseAge=.267f;visualHitstopUntil=localTime+hitHold;
+            Feedback=counter ? "Counter!" : fourth ? "Fourth beat · crescendo!" : UsesHeavyCharge && powered ? "Empowered kick! Make room to move." :
                 plan.Perfect?"Perfect · "+LastComboPhrase:plan.OnBeat?"On Beat · "+LastComboPhrase:"Hit · keep the combo going";
             GameplayEvent?.Invoke(plan.OnBeat?"OnBeatHit":"OffBeatHit");
             GameplayEvent?.Invoke(strong?"HeavyImpact":"LightImpact");
@@ -707,6 +728,7 @@ namespace MidnightMusicRoom
         {
             if(ConsumeBeatStairDodge(direction,out bool jumped))return jumped;
             if (!OnboardingAbilitiesUnlocked || !CanAct() || localTime < nextDodgeAt || IsDodging || PlayerLaunchActive) return false;
+            CapturePrecisionDodge();
             CancelAttackPipeline();fullBodyMotion?.CancelReceiving();
             Vector3 world = CameraSpaceDirection(direction);
             dodgeDirection = world.sqrMagnitude > .01f ? world.normalized : facing;
@@ -905,7 +927,7 @@ namespace MidnightMusicRoom
         {
             if(plan==null||plan.Kind!=RhythmAttackKind.Heavy||fullBodyMotion==null||!fullBodyMotion.HasFlyingKickRootMotion||plan.Id!=flyingKickTravelPlan)return;
             float sourceTime=completing?fullBodyMotion.ActiveHeavyTimes.z:
-                fullBodyMotion.ResolveHeavyKickVisualTime(plan,Clock.AudioElapsed,poweredAttackIds.Contains(plan.Id),localTime<visualHitstopUntil,flyingKickPreviousSourceTime);
+                fullBodyMotion.ResolveHeavyKickVisualTime(plan,Clock.AudioElapsed,HeavyVisualAccent(plan),localTime<visualHitstopUntil,flyingKickPreviousSourceTime);
             var offset=fullBodyMotion.HeavyKickPlanarPosition(sourceTime);var delta=offset-flyingKickPreviousOffset;
             // Consume the requested source delta even when a wall blocks Move. No blocked distance is banked for later.
             flyingKickPreviousOffset=offset;flyingKickPreviousSourceTime=sourceTime;
@@ -1041,6 +1063,7 @@ namespace MidnightMusicRoom
             {
                 if(!e.IsAlive||(encounter!=null&&!encounter.IsCombatActive(e))||e.Telegraphing||e.Slam.Active||localTime<e.StaggerUntil||beat<e.NextAttackBeat)continue;
                 if(!HasCombatLineTo(e))continue;
+                if(TryEnterBossSecondPhase(e,beat))continue;
                 if(e.IsBoss && e.PhraseStep==0){TryBeginBossRush(e,beat);continue;}
                 bool boss=IsBossSlam(e);float range=boss?bossSlamStartRange:StrikeRadius(e)-.1f;
                 if(Vector3.Distance(e.Root.position,PlayerRoot.position)>range)continue;
@@ -1048,8 +1071,8 @@ namespace MidnightMusicRoom
                 e.PuppetMotion?.SelectStrike(e.HeavyStrike,boss);
                 BeginEnemyStrikeFacing(e);
                 ShowAttackWarning(e, boss);
-                if(boss){e.Slam.SourceStart=0;e.Slam.SourceImpact=e.PuppetMotion.attackContactTime;e.Slam.SourceEnd=e.PuppetMotion.attackClip.length;e.Slam.Begin(beat,musicTrack.BeatTime,Mathf.Max(2,bossWindupBeats),bossRecoveryBeats);e.BossStartedAt=localTime;e.ResolveBeat=e.Slam.ImpactBeat;e.NextAttackBeat=e.Slam.EndBeat+3;GameplayEvent?.Invoke("BossTelegraph");}
-                else {e.ResolveBeat=beat+(e.HeavyStrike?2:1);e.NextAttackBeat=e.ResolveBeat+(e.HeavyStrike?3:1);GameplayEvent?.Invoke(e.HeavyStrike?"EnemyChargeStarted":"ParryReady");}
+                if(boss){e.Slam.SourceStart=0;e.Slam.SourceImpact=e.PuppetMotion.attackContactTime;e.Slam.SourceEnd=e.PuppetMotion.attackClip.length;e.Slam.Begin(beat,musicTrack.BeatTime,Mathf.Max(2,bossWindupBeats),BossRecoveryBeats(e));e.BossStartedAt=localTime;e.ResolveBeat=e.Slam.ImpactBeat;e.NextAttackBeat=e.Slam.EndBeat+BossRestBeats(e);GameplayEvent?.Invoke("BossTelegraph");}
+                else {e.ResolveBeat=beat+(e.HeavyStrike?2:1);e.NextAttackBeat=e.ResolveBeat+(e.HeavyStrike?(e.IsBoss?BossRestBeats(e):3):1);GameplayEvent?.Invoke(e.HeavyStrike?"EnemyChargeStarted":"ParryReady");}
                 audioSystem.KnockAt(e.Root.position);GameplayEvent?.Invoke("EnemyTelegraph");
             }
         }
@@ -1062,10 +1085,12 @@ namespace MidnightMusicRoom
                 if(!enemy.IsAlive||enemy.BossRushActive||IsBossSlam(enemy)||(encounter!=null&&!encounter.IsCombatActive(enemy))||!enemy.Telegraphing||beat<enemy.ResolveBeat)continue;
                 int strikeBeat = enemy.ResolveBeat;
                 bool inRange = EnemyStrikeContainsPlayer(enemy);
-                if (inRange && guardBeat != strikeBeat && localTime >= invulnerableUntil &&
+                if (inRange && (guardBeat != strikeBeat || IsUnblockable(enemy)) && localTime >= invulnerableUntil &&
                     Clock.AudioElapsed <= SongAt(strikeBeat) + musicTrack.timingWindowSeconds) continue;
                 enemy.Telegraphing = false; enemy.ResolveBeat = -1; enemy.Warning.enabled = false; enemy.SwingAt = localTime;
-                if (inRange && guardBeat == strikeBeat)
+                if (ResolvePrecisionDodge(enemy,strikeBeat))
+                { enemy.StrikeFX?.Resolve(PuppetStrikeResult.Air); }
+                else if (inRange && guardBeat == strikeBeat && !IsUnblockable(enemy))
                 {
                     enemy.StaggerUntil = localTime + .55f;
                     OpenEcho(enemy, strikeBeat);
@@ -1082,7 +1107,7 @@ namespace MidnightMusicRoom
                     GameplayEvent?.Invoke("EnemyAttackMissed");
                 }
                 enemy.PhraseStep=enemy.IsBoss?(enemy.PhraseStep+1)%3:(enemy.PhraseStep+1)%2;
-                if (enemy.PhraseStep==0) enemy.NextAttackBeat=Math.Max(enemy.NextAttackBeat,beat+(IsTeachingEnemy(enemy)?4:3));
+                if (enemy.PhraseStep==0) enemy.NextAttackBeat=Math.Max(enemy.NextAttackBeat,beat+(IsTeachingEnemy(enemy)?4:enemy.IsBoss?BossRestBeats(enemy):3));
                 if(Rules.Dead)return;
             }
         }
@@ -1129,7 +1154,9 @@ namespace MidnightMusicRoom
                     e.Telegraphing=false;e.ResolveBeat=-1;e.Warning.enabled=false;e.SwingAt=localTime;
                     Vector3 point = BossGroundPoint(e);
                     BossImpactCount++;bossImpact.Trigger(point,bossSlamHitRadius,1,e.Slam.Sequence*7919);GameplayEvent?.Invoke("BossLanding");
-                    if(Vector3.ProjectOnPlane(PlayerRoot.position-point,Vector3.up).magnitude<=bossSlamHitRadius &&
+                    if(ResolvePrecisionDodge(e,e.Slam.ImpactBeat))
+                    { e.StrikeFX?.Resolve(PuppetStrikeResult.Air); }
+                    else if(Vector3.ProjectOnPlane(PlayerRoot.position-point,Vector3.up).magnitude<=bossSlamHitRadius &&
                         HasCombatLineToPoint(point,e.Root))
                     {
                         bool hit = ReceiveEnemyHit(e, point, true);
@@ -1141,7 +1168,7 @@ namespace MidnightMusicRoom
                         GameplayEvent?.Invoke("EnemyAttackMissed");
                     }
                 }
-                if((events&BossSlamEvents.Finished)!=0){e.PuppetMotion.SamplePreset(2,e.PuppetMotion.attackClip.length);e.Telegraphing=false;e.Warning.enabled=false;e.ResolveBeat=-1;e.PhraseStep=0;e.HeavyStrike=false;e.NextAttackBeat=Math.Max(e.NextAttackBeat,Clock.CurrentBeat+3);}
+                if((events&BossSlamEvents.Finished)!=0){e.PuppetMotion.SamplePreset(2,e.PuppetMotion.attackClip.length);e.Telegraphing=false;e.Warning.enabled=false;e.ResolveBeat=-1;e.PhraseStep=0;e.HeavyStrike=false;e.NextAttackBeat=Math.Max(e.NextAttackBeat,Clock.CurrentBeat+BossRestBeats(e));}
             }
         }
 
@@ -1150,6 +1177,7 @@ namespace MidnightMusicRoom
         {
             if(Rules.Dead||Rules.Won||source!=null&&!HasCombatLineTo(source))return false;
             if(localTime<invulnerableUntil){SuccessfulDodges++;Feedback="Dodge successful · catch the next beat";GameplayEvent?.Invoke("DodgeSucceeded");return false;}
+            counterOpening.Clear(); preciseDodgeTarget=null; preciseDodgeBeat=perfectGuardBeat=-1;
             ClearEcho();CancelAttackPipeline();Rules.Hurt(source!=null&&source.HeavyStrike?2:1);ClearGrooveIntent();
             combatHurtVoices?.PlayerHurt(source!=null&&source.HeavyStrike,Rules.Dead);
             grooveToast="";grooveToastUntil=localTime+1;HurtCount++;hurtAt=localTime;fullBodyMotion?.BeginReceiving(HurtCount);
@@ -1175,7 +1203,7 @@ namespace MidnightMusicRoom
                 fullBodyMotion.SetHeadingIntent(facing,girlVisual.rotation);
                 fullBodyMotion.EvaluateMotion(locomotionSpeed,locomotionFrameDistance,
                     moving&&locomotionFrameDistance>.00001f&&!IsDodging&&!Rules.Dead&&!PlayerReceivingActive&&!PlayerLaunchActive,
-                    visualAttack,Clock.AudioElapsed,Time.unscaledDeltaTime,localTime-hurtAt,localTime<visualHitstopUntil,!Rules.Dead&&!IsDodging&&!PlayerReceivingActive&&!PlayerLaunchActive,CrossGuardMotionClock.FromClock(Clock,localTime),PoweredAttackActive,HurtCount);
+                    visualAttack,Clock.AudioElapsed,Time.unscaledDeltaTime,localTime-hurtAt,localTime<visualHitstopUntil,!Rules.Dead&&!IsDodging&&!PlayerReceivingActive&&!PlayerLaunchActive,CrossGuardMotionClock.FromClock(Clock,localTime),HeavyVisualAccent(visualAttack),HurtCount);
                 locomotionFrameDistance=0;
                 LocomotionBlend=fullBodyMotion.WalkWeight+fullBodyMotion.RunWeight;
                 LocomotionSource=fullBodyMotion.State=="Walking"?"RodinWalking":fullBodyMotion.State=="Jogging"?"RodinJogging":fullBodyMotion.State=="GuardIdle"?"RodinGuardIdle":"RodinIdle";
@@ -1312,11 +1340,11 @@ namespace MidnightMusicRoom
             if(bone!=null)bone.rotation=Quaternion.AngleAxis(degrees,girlVisual.TransformDirection(axis))*bone.rotation;
         }
 
-        void PresentContact(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool onBeat, bool perfect)
+        void PresentContact(FreeEnemy target, bool heavy, bool powered, bool beatHit, int step, bool onBeat, bool perfect, bool fourth = false, bool counter = false)
         {
             RecordTutorialContact(target);
             bool left = fullBodyMotion == null || fullBodyMotion.PunchSide == "Left";
-            contactEffects.Enqueue((target, heavy, powered, beatHit, step, target != null && !target.IsAlive, left, onBeat, perfect));
+            contactEffects.Enqueue((target, heavy, powered, beatHit, step, target != null && !target.IsAlive, left, onBeat, perfect, fourth, counter));
         }
 
         void FlushContactEffects()
@@ -1339,7 +1367,7 @@ namespace MidnightMusicRoom
                     point = capsule.ClosestPoint(limb.position);
                 LastImpactPoint = point;
                 worldJudgments.Hit(point, hit.onBeat, hit.perfect, hit.killed || hit.beatHit, hit.beatHit || (hit.killed && ExitReady), hit.target.Root);
-                impact.Strike(hit.target, point, direction, hit.heavy, hit.powered, hit.beatHit, hit.killed, hit.step, hit.onBeat, hit.perfect);
+                impact.Strike(hit.target, point, direction, hit.heavy, hit.powered, hit.beatHit, hit.killed, hit.step, hit.onBeat, hit.perfect, true, hit.fourth, hit.counter);
             }
         }
 
@@ -1390,7 +1418,7 @@ namespace MidnightMusicRoom
                 {
                     flash.Clear();
                     if (hurt > 0) flash.SetColor("_BaseColor", Color.Lerp(enemy.Colors[i], Palette.Text, hurt * .8f));
-                    else if (enemy.Telegraphing) flash.SetColor("_BaseColor", Color.Lerp(enemy.Colors[i], new Color(1f,.72f,.30f), (enemy.HeavyStrike?.36f:.20f)+.10f*Mathf.Exp(-Clock.Phase*7)));
+                    else if (enemy.Telegraphing) flash.SetColor("_BaseColor", Color.Lerp(enemy.Colors[i], IsUnblockable(enemy)?new Color(1f,.32f,.17f):new Color(1f,.72f,.30f), (enemy.HeavyStrike?.36f:.20f)+.10f*Mathf.Exp(-Clock.Phase*7)));
                     enemy.Renderers[i].SetPropertyBlock(flash);
                 }
             }

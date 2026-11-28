@@ -5,6 +5,7 @@ namespace MidnightMusicRoom
     public class RhythmAudio : MonoBehaviour
     {
         public AudioSource Music { get; private set; }
+        public DynamicStemMusic DynamicMusic { get; private set; }
         public AudioSource CountIn { get; private set; }
         public AudioSource LoopMusic { get; private set; }
         public float CombatMix => (float)blend.Value;
@@ -46,13 +47,15 @@ namespace MidnightMusicRoom
         public void BindBeatClock(BeatClock sharedClock)
         {
             clock=sharedClock;
+            if(DynamicMusic==null)DynamicMusic=gameObject.AddComponent<DynamicStemMusic>();
+            DynamicMusic.Bind(sharedClock,GetComponent<FreeRhythmCombatController>());
             if(musicFilter==null)musicFilter=Music.gameObject.AddComponent<AudioLowPassFilter>();
             if(loopFilter==null)loopFilter=LoopMusic.gameObject.AddComponent<AudioLowPassFilter>();
         }
         public void RequestCombatMix(bool combat){requestedCombat=combat;}
         void LateUpdate()
         {
-            if(clock==null||!clock.IsRunning||clock.Paused||Music==null)return;
+            if(clock==null||!clock.IsRunning||clock.Paused||Music==null||(DynamicMusic!=null&&DynamicMusic.Active))return;
             // BeatClock finishes all beat callbacks before publishing Phase. Read it in LateUpdate.
             double position=clock.CurrentBeat<0?-1:clock.CurrentBeat+clock.Phase;
             blend.Request(requestedCombat,position);
@@ -81,8 +84,9 @@ namespace MidnightMusicRoom
             Music.timeSamples=0;
             LoopMusic.clip=track.loopClip;
             musicGain=track.musicGain;requestedCombat=false;blend.Reset();ApplyMix();
-            Music.PlayScheduled(origin);
-            if (track.loopClip != null)
+            bool dynamicPlaying=DynamicMusic!=null&&DynamicMusic.TryStart(track,origin);
+            if(!dynamicPlaying)Music.PlayScheduled(origin);
+            if (!dynamicPlaying && track.loopClip != null)
             {
                 // Preserve the entire source, including its quiet opening and natural decay.
                 // The established loop arrives on a future downbeat while that final tail rings out.
@@ -109,6 +113,22 @@ namespace MidnightMusicRoom
             // Pause existing transient voices. UnPause does not start a source that never played.
             if (effects != null) { if (paused) effects.Pause(); else effects.UnPause(); }
             if (wallKnock != null) { if (paused) wallKnock.Pause(); else wallKnock.UnPause(); }
+            if(DynamicMusic!=null&&DynamicMusic.Active)
+            {
+                DynamicMusic.PauseTransport(paused);
+                if(paused)
+                {
+                    remainingLead=scheduledStart-AudioSettings.dspTime;pausedBeforeStart=remainingLead>0;
+                    if(pausedBeforeStart)CountIn.Stop();else CountIn.Pause();
+                }
+                else if(pausedBeforeStart)
+                {
+                    scheduledStart=AudioSettings.dspTime+remainingLead;
+                    if(CountIn.clip!=null)CountIn.PlayScheduled(scheduledStart);pausedBeforeStart=false;
+                }
+                else CountIn.UnPause();
+                return;
+            }
             if(paused)
             {
                 remainingLead=scheduledStart-AudioSettings.dspTime; pausedBeforeStart=remainingLead>0;
@@ -145,6 +165,7 @@ namespace MidnightMusicRoom
         public void Hit(){ effects.PlayOneShot(hit,SfxGain); }
         public void Hit(bool onBeat,bool perfect)
         {
+            DynamicMusic?.ObserveJudgment(onBeat,perfect);
             // Only one judgement voice owns the bell; physical puppet percussion layers separately.
             effects.PlayOneShot(hit,SfxGain*(onBeat?.60f:.55f));
             if(onBeat)effects.PlayOneShot(perfect?perfectAccent:onBeatAccent,SfxGain*(perfect?.38f:.30f));

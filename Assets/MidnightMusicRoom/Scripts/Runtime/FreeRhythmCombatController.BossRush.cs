@@ -48,7 +48,7 @@ namespace MidnightMusicRoom
                 float stop = enemy.PhraseStep == 0 ? 4.2f : enemy.PhraseStep == 1 ? 2.25f : bossSlamStartRange - .3f;
                 if (offset.magnitude <= stop || offset.magnitude > 13) return true;
                 enemy.Root.rotation = Quaternion.Slerp(enemy.Root.rotation, Quaternion.LookRotation(offset), 1 - Mathf.Exp(-deltaTime * 8));
-                MoveBossOnGround(enemy, offset.normalized, Mathf.Min(2.25f * deltaTime, offset.magnitude - stop));
+                MoveBossOnGround(enemy, offset.normalized, Mathf.Min((BossPhase(enemy)==2?2.65f:2.25f) * deltaTime, offset.magnitude - stop));
                 enemy.PuppetMotion.SetRushMotion(3, localTime);
                 return true;
             }
@@ -94,7 +94,9 @@ namespace MidnightMusicRoom
                 if (!enemy.RushHitConsumed && distance <= enemy.Body.radius + body.radius + .18f && HasCombatLineTo(enemy))
                 {
                     enemy.RushHitConsumed = true;
-                    if (guardBeat == enemy.RushLaunchBeat)
+                    if (ResolvePrecisionDodge(enemy, enemy.RushLaunchBeat))
+                    { enemy.StrikeFX?.Resolve(PuppetStrikeResult.Air); }
+                    else if (guardBeat == enemy.RushLaunchBeat)
                     {
                         enemy.StaggerUntil = localTime + (float)musicTrack.Interval(enemy.RushLaunchBeat);
                         OpenEcho(enemy, enemy.RushLaunchBeat);
@@ -113,10 +115,11 @@ namespace MidnightMusicRoom
             if (t >= 1 || wall || enemy.RushHitConsumed)
             {
                 bool missed = !enemy.RushHitConsumed;
+                if(missed)ResolvePrecisionDodge(enemy, enemy.RushLaunchBeat);
                 CancelBossRush(enemy);
                 enemy.PhraseStep = 1;
                 enemy.SwingAt = -100; // A run does not borrow the previous punch's attack recovery clip.
-                enemy.NextAttackBeat = Clock.CurrentBeat + 3;
+                enemy.NextAttackBeat = Clock.CurrentBeat + BossRestBeats(enemy);
                 enemy.StaggerUntil = Math.Max(enemy.StaggerUntil, localTime + (float)musicTrack.Interval(Clock.CurrentBeat));
                 if (missed) { enemy.StrikeFX?.Resolve(PuppetStrikeResult.Air); GameplayEvent?.Invoke("EnemyAttackMissed"); }
                 GameplayEvent?.Invoke(wall ? "BossRushBlocked" : "BossRushFinished");

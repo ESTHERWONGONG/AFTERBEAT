@@ -6,6 +6,8 @@ namespace MidnightMusicRoom
     public class MusicTrack : ScriptableObject
     {
         public AudioClip clip;
+        [Tooltip("Optional V43 stems. Legacy master and continuation remain the fallback.")]
+        public DynamicMusicArrangement dynamicArrangement;
         [Tooltip("Optional accompaniment after the full song. The first audible beat meets loopEntryBeat.")]
         public AudioClip loopClip;
         [Min(4)] public int loopEntryBeat = 108;

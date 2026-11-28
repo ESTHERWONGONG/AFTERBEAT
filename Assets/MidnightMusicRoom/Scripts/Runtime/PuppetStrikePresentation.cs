@@ -183,7 +183,18 @@ namespace MidnightMusicRoom
             pose.SetPositionAndRotation(point-view.forward*.04f,view.rotation*Quaternion.Euler(0,0,roll*(1-t*.6f)));
             float grow=lightBreakAccent?Mathf.Clamp01(t/.58f):t;
             float settle=lightBreakAccent?Mathf.Lerp(1,.18f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.58f,1,t))):1;
-            pose.localScale=Vector3.one*(size*Mathf.Lerp(.62f,1.18f,1-(1-grow)*(1-grow))*settle);
+            float visualSize=size*Mathf.Lerp(.62f,1.18f,1-(1-grow)*(1-grow))*settle;
+            if(boss)
+            {
+                // The launch may bring the follow camera right against a wall. The original
+                // boss contact card must stay a readable accent instead of covering the view.
+                float depth=Vector3.Dot(pose.position-view.position,view.forward);
+                if(depth<=game.ActiveCamera.nearClipPlane){stamp.enabled=false;return;}
+                float maxWorldSize=depth*Mathf.Tan(game.ActiveCamera.fieldOfView*Mathf.Deg2Rad*.5f)*.68f;
+                float parentScale=Mathf.Max(.001f,pose.parent.lossyScale.y);
+                visualSize=Mathf.Min(visualSize,maxWorldSize/parentScale);
+            }
+            pose.localScale=Vector3.one*visualSize;
             properties.SetColor("_Tint",tint); properties.SetTexture("_MainTex",silhouette);
             stamp.SetPropertyBlock(properties); stamp.enabled=true;
         }

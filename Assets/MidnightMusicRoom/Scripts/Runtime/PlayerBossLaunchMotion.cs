@@ -13,6 +13,7 @@ namespace MidnightMusicRoom
         public float ActualPlanarDistance {get;private set;}
         public float PeakRootHeight {get;private set;}
         public float RequestedDistance=>distance;
+        public Vector3 Direction=>direction;
         public PlayerBossLaunchMotion(CharacterController controller){body=controller??throw new ArgumentNullException(nameof(controller));}
         public void Begin(float now,Vector3 away,float metres,float seconds=.8f,float arcHeight=.7f)
         {
