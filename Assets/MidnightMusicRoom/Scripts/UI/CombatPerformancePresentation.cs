@@ -62,6 +62,7 @@ namespace MidnightMusicRoom
         void Build()
         {
             actionReadability=CombatActionReadability.Attach(game);
+            DefenceTimingPresentation.Attach(game,hud);
             var font = Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-SemiBold SDF");
             if (!font) font = TMP_Settings.defaultFontAsset;
             if (font && font.material)

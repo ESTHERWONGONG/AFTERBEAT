@@ -46,16 +46,24 @@ namespace MidnightMusicRoom
             // RestartRun already resets HP, attack buffers, time and audio from sample zero.
             // Replace only the spawn / lesson / wave after that normal reset, before another frame runs.
             GuidedLessonStage=4;
-            Section=upperLandingCheckpoint?ClockyardSection.Chapel:ClockyardSection.LampCloister;
+            bool insideChapel = upperLandingCheckpoint && upperLandingPoint.x > 50.16f;
+            Section=insideChapel?ClockyardSection.Chapel:ClockyardSection.LampCloister;
             TutorialTransitionActive=false;
             TutorialTransitionComplete=true;
             TutorialTransitionCount=1;
             entranceTutorial?.ClearFeedback();
-            ArmMappedWave(upperLandingCheckpoint);
+            ArmMappedWave(insideChapel);
+            if (upperLandingCheckpoint && !insideChapel)
+            {
+                // R2 is outside the still-closed door. Cleared guards stay cleared;
+                // the Boss wave is armed only after the normal SPACE door handoff.
+                foreach (var enemy in enemies)
+                { enemy.Health=0; enemy.Body.enabled=false; enemy.Root.gameObject.SetActive(false); SetEnemyHealth(enemy); }
+            }
             RunDefeatedCount=upperLandingCheckpoint?PreBossEnemyCount:TutorialEnemyCount; // Completed teaching/guards stay credited; only the remaining wave is re-armed.
-            chapelDoorRequested=upperLandingCheckpoint;
+            chapelDoorRequested=insideChapel;
             entryDoor?.Update(true,-1);
-            chapelDoor?.Update(upperLandingCheckpoint,-1);
+            chapelDoor?.Update(insideChapel,-1);
             sideDoor?.Update(false,-1);
             Vector3 point=LatestCheckpointPosition;
             point.y=RouteGroundHeight(point);

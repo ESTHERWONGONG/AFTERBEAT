@@ -4,12 +4,12 @@ namespace MidnightMusicRoom
 {
     public sealed partial class FreeRhythmCombatController
     {
-        bool routeCameraOwned, stairEstablishSeen, stairEstablishConsumed;
+        bool routeCameraOwned, stairEstablishSeen, stairEstablishConsumed, bossApproachRear;
         float routeSavedYaw, routeSavedPitch;
         double stairEstablishAt;
         int routeCameraMode;
-        public bool RouteCameraOwnsLook => routeCameraOwned && routeCameraMode != 2;
-        public string RouteCameraState => routeCameraMode == 1 ? "E_Establishing" : routeCameraMode == 2 ? "E_RearRaised" : routeCameraMode == 3 ? "F_FixedDescending" : "Normal";
+        public bool RouteCameraOwnsLook => bossApproachRear || (routeCameraOwned && routeCameraMode != 2);
+        public string RouteCameraState => routeCameraMode == 1 ? "E_Establishing" : routeCameraMode == 2 ? "E_RearRaised" : "Normal";
         public double StairEstablishElapsed => Clock == null || !stairEstablishSeen ? 0 : stairEstablishConsumed ? 2.4 : System.Math.Max(0, Clock.AudioElapsed - stairEstablishAt);
 
         // The F staircase's collision treads stay discrete. Only its camera follows this slope.
@@ -22,7 +22,7 @@ namespace MidnightMusicRoom
 
         void ResetRouteCameraPresentation(bool forgetIntroduction)
         {
-            routeCameraOwned = false; routeCameraMode = 0;
+            routeCameraOwned = bossApproachRear = false; routeCameraMode = 0;
             if (forgetIntroduction) { stairEstablishSeen = stairEstablishConsumed = false; stairEstablishAt = 0; }
             // A checkpoint restart begins a new DSP clock; the already-seen shot belongs to the run,
             // not its old song timestamp. Even an interrupted first viewing is not replayed on retry.
@@ -38,15 +38,18 @@ namespace MidnightMusicRoom
                 OnboardingAbilitiesUnlocked && Section != ClockyardSection.EntranceBattle &&
                 !StoryIntroActive && !TutorialCameraActive && !TutorialTransitionActive && !BossEntryTransitionActive;
             Vector3 p = PlayerPosition;
+            // The L-turn has finished here: keep the ordinary 3.2 m rear rig facing down
+            // the +X stair/doorway, including its non-camera entrance handoff.
+            bossApproachRear = HasStarted && linkedMap && Rules != null && !Rules.Dead && !Rules.Won &&
+                OnboardingAbilitiesUnlocked && Section == ClockyardSection.LampCloister &&
+                !StoryIntroActive && !TutorialCameraActive && !TutorialTransitionActive &&
+                p.x >= 34.1f && p.x <= 51.5f && p.z >= 51.3f && p.z <= 55.5f;
             if (available)
             {
                 // Hysteresis prevents strafe/edge contact from repeatedly switching the camera.
                 float margin = routeCameraMode == 1 || routeCameraMode == 2 ? .35f : 0;
                 bool inE = p.x >= 5.2f - margin && p.x < 27.9f + margin &&
                     p.z >= 45.0f - margin && p.z <= 49.8f + margin;
-                float fMargin = routeCameraMode == 3 ? .35f : 0;
-                bool inF = p.x >= 35.0f - fMargin && p.x <= 47.0f + fMargin &&
-                    p.z >= 51.3f - fMargin && p.z <= 55.5f + fMargin;
                 if (inE)
                 {
                     if (!stairEstablishSeen)
@@ -57,7 +60,7 @@ namespace MidnightMusicRoom
                     }
                     requested = StairEstablishElapsed < 2.4 ? 1 : 2;
                 }
-                else if (inF) requested = 3;
+                // The descending Boss approach uses the ordinary rear rig and live orbit input.
             }
             if (requested != 0 && !routeCameraOwned)
             {
@@ -67,18 +70,24 @@ namespace MidnightMusicRoom
             else if (requested == 0 && routeCameraOwned)
             {
                 routeCameraOwned = false;
-                SetCameraAngles(routeSavedYaw, routeSavedPitch, true);
+                // Retain the heading used to leave E; restoring the pre-E yaw caused a side view.
+                SetCameraAngles(cameraYaw, cameraPitch, true);
                 ignoreMouseDeltaFrames = 2;
             }
             bool enteringRearView = requested == 2 && routeCameraMode != 2;
             routeCameraMode = requested;
-            if (routeCameraOwned && (RouteCameraOwnsLook || enteringRearView))
+            if (routeCameraOwned && (routeCameraMode == 1 || enteringRearView))
             {
                 // Input has one stable axis even while the establishing shot is looking diagonally.
                 cameraYaw = cameraYawTarget = 90;
-                cameraPitch = cameraPitchTarget = routeCameraMode == 3 ? 22 : Mathf.Clamp(Mathf.Atan2(CameraRig.height-CameraRig.lookHeight,Mathf.Max(.1f,CameraRig.distance+CameraRig.lookAhead))*Mathf.Rad2Deg,10,30);
+                cameraPitch = cameraPitchTarget = Mathf.Clamp(Mathf.Atan2(CameraRig.height-CameraRig.lookHeight,Mathf.Max(.1f,CameraRig.distance+CameraRig.lookAhead))*Mathf.Rad2Deg,10,30);
                 cameraYawVelocity = cameraPitchVelocity = 0;
                 CameraRig.SetOrbitAngles(cameraYaw, cameraPitch);
+            }
+            if (bossApproachRear)
+            {
+                cameraYawTarget = 90; cameraPitchTarget = 18;
+                if (BossEntryTransitionActive) UpdateLookAngles();
             }
         }
 

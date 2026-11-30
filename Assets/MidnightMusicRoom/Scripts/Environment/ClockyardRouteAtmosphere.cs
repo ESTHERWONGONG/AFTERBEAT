@@ -13,7 +13,8 @@ namespace MidnightMusicRoom
         readonly List<Object> owned=new List<Object>();
         readonly List<ParticleSystem> dust=new List<ParticleSystem>();
         readonly Dictionary<Renderer,Material[]> originals=new Dictionary<Renderer,Material[]>();
-        FreeRhythmCombatController game;Renderer northWall;bool northWasEnabled;
+        readonly Dictionary<Renderer,bool> hiddenSideWalls=new Dictionary<Renderer,bool>();
+        FreeRhythmCombatController game;
         public bool Initialized {get;private set;}
         public int DustBudget {get;private set;}
         public static void Attach(GameObject root,FreeRhythmCombatController owner)
@@ -37,7 +38,26 @@ namespace MidnightMusicRoom
                 bool slab=renderer.name=="S_Fixed"||renderer.name=="REST_Fixed"||renderer.name.StartsWith("Moving_")||renderer.name=="E_SquareArena_9_6m"||renderer.name=="R2_FixedNeck";
                 renderer.sharedMaterial=slab?floor:wall;
             }
-            var north=steps.Find("E_North");if(north){northWall=north.GetComponent<Renderer>();northWasEnabled=northWall.enabled;northWall.enabled=false;}
+            // These legacy solid sides block the open-sky jump route. Keep its collision boundary.
+            foreach(string name in new[]{"E_North","E_South"})
+            {
+                var side=steps.Find(name);var renderer=side?side.GetComponent<Renderer>():null;
+                if(renderer){hiddenSideWalls[renderer]=renderer.enabled;renderer.enabled=false;}
+            }
+            // The adjoining descending bridge already has a brass handrail. Its legacy six-metre
+            // wall panels read as two black screens above the jump destination. Hide only those
+            // panels; retain the handrails, original colliders and the Boss doorway itself.
+            var architecture=transform.Find("01_StaticArchitecture");
+            float stairStart=FreeRhythmCombatController.ClockyardOrigin.x+ClockyardRouteGeometry.StairStartCell*1.2f;
+            float stairEnd=FreeRhythmCombatController.ClockyardOrigin.x+ClockyardRouteGeometry.StairEndCell*1.2f;
+            if(architecture)foreach(var segment in architecture.GetComponentsInChildren<Transform>(true))
+            {
+                Vector3 p=segment.position;
+                if(!segment.name.StartsWith("WallSegment_Outer_")||p.x<stairStart||p.x>=stairEnd||
+                    Mathf.Min(Mathf.Abs(p.z-51.6f),Mathf.Abs(p.z-55.2f))>.02f)continue;
+                foreach(var renderer in segment.GetComponentsInChildren<Renderer>(true))
+                {hiddenSideWalls[renderer]=renderer.enabled;renderer.enabled=false;}
+            }
             var moteShader=Resources.Load<Shader>("Clockyard/ClockyardAirMotes");
             var beamShader=Resources.Load<Shader>("Clockyard/ClockyardSoftBeam");
             if(moteShader&&beamShader)
@@ -85,6 +105,6 @@ namespace MidnightMusicRoom
             if(!Initialized||!game)return;bool run=game.HasStarted&&!game.Paused&&!game.Rules.Dead&&!game.Rules.Won;
             foreach(var ps in dust)if(ps){if(run&&!ps.isPlaying)ps.Play();else if(!run&&ps.isPlaying)ps.Pause();}
         }
-        void OnDestroy(){if(northWall)northWall.enabled=northWasEnabled;foreach(var pair in originals)if(pair.Key)pair.Key.sharedMaterials=pair.Value;foreach(var obj in owned)if(obj)Destroy(obj);}
+        void OnDestroy(){foreach(var pair in hiddenSideWalls)if(pair.Key)pair.Key.enabled=pair.Value;foreach(var pair in originals)if(pair.Key)pair.Key.sharedMaterials=pair.Value;foreach(var obj in owned)if(obj)Destroy(obj);}
     }
 }

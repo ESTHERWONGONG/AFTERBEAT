@@ -515,7 +515,9 @@ namespace MidnightMusicRoom
                 float remaining=dodgeDetailClip.length/Mathf.Max(.1f,dodgeDetailSpeed)-(float)(detailClock-dodgeDetailAt);
                 if(remaining<dodgeDetailBlendOutSeconds){float w=Mathf.SmoothStep(0,1,Mathf.Clamp01(remaining/dodgeDetailBlendOutSeconds));target[7]=w;target[4]=1-w;}
             }
-            float alpha=dt>0?1-Mathf.Exp(-dt/Mathf.Max(.02f,transitionSeconds)*3):0;
+            // A defensive input must show its existing roll pose on the first rendered frame.
+            float blendSeconds=nativeDodge?.025f:transitionSeconds;
+            float alpha=dt>0?1-Mathf.Exp(-dt/Mathf.Max(.02f,blendSeconds)*3):0;
             for(int i=0;i<motions.Length;i++){weights[i]=Mathf.Lerp(weights[i],target[i],alpha);mixer.SetInputWeight(i,weights[i]);}
             // Blend the end of the kick into guard before a buffered attack starts.
             if(kick&&songTime>=plan.ContactSongTime&&plan.EndSongTime-songTime<.12)

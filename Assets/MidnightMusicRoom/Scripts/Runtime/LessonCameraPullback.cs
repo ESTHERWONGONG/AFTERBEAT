@@ -50,17 +50,9 @@ namespace MidnightMusicRoom
             else
             {
                 deathAge=0;
-                if(owner.BossEntryTransitionActive)
-                {
-                    Vector3 shot=owner.BossEntryCameraAnchor?owner.BossEntryCameraAnchor.position:
-                        FreeRhythmCombatController.BossEntrySafeGround+new Vector3(-1.15f,1.45f,.25f);
-                    Quaternion look=owner.BossEntryCameraAnchor?owner.BossEntryCameraAnchor.rotation:
-                        Quaternion.LookRotation(new Vector3(48.6f,-1.9f,53.4f)-shot,Vector3.up);
-                    float blend=owner.BossEntryCameraWeight;
-                    position=Vector3.Lerp(position,shot,blend);rotation=Quaternion.Slerp(rotation,look,blend);
-                    active=true;
-                }
-                else if(owner.GuidedLessonsActive&&owner.GuidedLessonStage==0)
+                // The Boss doorway keeps the same rear follow pose as its approach.
+                // Its existing wave gate/timing still runs; no unassigned fallback shot overrides the rig.
+                if(owner.GuidedLessonsActive&&owner.GuidedLessonStage==0)
                 {
                     float u=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,1,owner.LessonIntroProgress));
                     position=Vector3.Lerp(eye,position,u);

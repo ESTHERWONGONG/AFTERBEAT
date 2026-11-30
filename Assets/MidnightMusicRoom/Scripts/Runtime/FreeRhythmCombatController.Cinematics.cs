@@ -223,9 +223,20 @@ namespace MidnightMusicRoom
     internal static class AfterbeatCursorPresentation
     {
         static UnityEngine.Object owner;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
+        static void InitializePlayerCursor()
+        {
+            owner=null;
+            if(Application.isEditor)return;
+            Cursor.lockState=CursorLockMode.None;
+            Cursor.visible=false;
+        }
         internal static void Set(UnityEngine.Object source,bool hidden,bool captured)
         {
             owner=source;
+            // The installed game uses keyboard menus. Pointer visibility must not depend
+            // on mouse-look capture, menu pages, or hovering a movie's skip button.
+            hidden|=!Application.isEditor&&Application.isFocused;
             var mode=captured?CursorLockMode.Locked:CursorLockMode.None;
             if(Cursor.lockState!=mode)Cursor.lockState=mode;
             if(Cursor.visible==hidden)Cursor.visible=!hidden;
@@ -233,7 +244,9 @@ namespace MidnightMusicRoom
         internal static void Release(UnityEngine.Object source)
         {
             if(!ReferenceEquals(owner,source))return;
-            owner=null;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+            owner=null;Cursor.lockState=CursorLockMode.None;
+            // Keep scene hand-offs hidden in the Player, but release the desktop/editor.
+            Cursor.visible=Application.isEditor||!Application.isFocused;
         }
     }
 }

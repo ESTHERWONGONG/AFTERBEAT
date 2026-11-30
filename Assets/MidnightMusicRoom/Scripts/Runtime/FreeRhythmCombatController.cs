@@ -296,6 +296,9 @@ namespace MidnightMusicRoom
         bool externalMove;
         Vector3 facing = Vector3.forward, dodgeDirection;
         float localTime, dodgeUntil = -100, invulnerableUntil = -100, nextDodgeAt;
+        bool bufferedDodge;
+        Vector2 bufferedDodgeDirection;
+        float bufferedDodgeExpires;
         float hurtAt = -100, ringUntil = -100, finisherUntil = -100;
         float walkProgress;
 
@@ -405,7 +408,6 @@ namespace MidnightMusicRoom
             hud.StartRequested = StartRun; hud.RestartRequested = RestartRun; hud.PauseRequested = TogglePause;
             hud.ReturnToTitleRequested = ReturnToTitle;
             InitializeEntranceTutorial();
-            InstallTemporaryBossJumpButton();
             if (autoStartOnLoad) StartRun();
             RenderHud();
         }
@@ -426,7 +428,7 @@ namespace MidnightMusicRoom
             heavyGroundRing.Hide(); hud?.ResetPresentation();
             hurtAt = dodgeUntil = invulnerableUntil = ringUntil = finisherUntil = -100;
             bossLaunch?.Reset();bossImpact?.ResetPresentation();BossImpactCount=BossPlayerLaunchCount=0;
-            nextDodgeAt = walkProgress = 0; requestedMove = Vector2.zero; externalMove = false; facing = Vector3.forward;
+            bufferedDodge=false; nextDodgeAt = walkProgress = 0; requestedMove = Vector2.zero; externalMove = false; facing = Vector3.forward;
             AttackCount = FinisherCount = DodgeCount = SuccessfulDodges = HurtCount = MissedAttacks = 0;
             RunDefeatedCount = 0; LastDefeatHeal = 0;
             RequestedAttackCount=BufferedAttackCount=AttackContactCount=0; LastContactBeat=-1; LastContactErrorSeconds=0;
@@ -485,7 +487,7 @@ namespace MidnightMusicRoom
         {
             if (ToggleStoryIntroPause()) return;
             if (!HasStarted || Rules.Dead || Rules.Won) return;
-            if(!Paused) { guardBeat = -1; CancelAttackPipeline(); ClearGrooveIntent(); grooveSource.Stop(); if(phraseVoice!=null) phraseVoice.Stop(); }
+            if(!Paused) { bufferedDodge=false; guardBeat = -1; CancelAttackPipeline(); ClearGrooveIntent(); grooveSource.Stop(); if(phraseVoice!=null) phraseVoice.Stop(); }
             Paused = !Paused; Clock.SetPaused(Paused); audioSystem.Pause(Paused); CameraRig.SetPaused(Paused);
             GameplayEvent?.Invoke(Paused ? "Paused" : "Resumed");
             PauseTutorialTransition(Paused); PauseBossEntryTransition(Paused);
@@ -737,7 +739,14 @@ namespace MidnightMusicRoom
         {
             if(DoorPromptAvailable)return false;
             if(ConsumeBeatStairDodge(direction,out bool jumped))return jumped;
-            if (!OnboardingAbilitiesUnlocked || !CanAct() || localTime < nextDodgeAt || IsDodging || PlayerLaunchActive) return false;
+            if (!OnboardingAbilitiesUnlocked || !CanAct() || IsDodging || PlayerLaunchActive) return false;
+            if (localTime < nextDodgeAt)
+            {
+                if (nextDodgeAt-localTime > .10f) return false;
+                bufferedDodge=true; bufferedDodgeDirection=direction; bufferedDodgeExpires=localTime+.12f;
+                return true;
+            }
+            bufferedDodge=false;
             CapturePrecisionDodge();
             CancelAttackPipeline();fullBodyMotion?.CancelReceiving();
             Vector3 world = CameraSpaceDirection(direction);
@@ -751,6 +760,14 @@ namespace MidnightMusicRoom
         }
 
         public bool SubmitDodge() { return SubmitDodge(externalMove ? requestedMove : Vector2.zero); }
+
+        void TickBufferedDodge()
+        {
+            if (!bufferedDodge) return;
+            if (!CanAct() || DoorPromptAvailable || PlayerLaunchActive || localTime>bufferedDodgeExpires)
+            { bufferedDodge=false; return; }
+            if (localTime>=nextDodgeAt) SubmitDodge(bufferedDodgeDirection);
+        }
 
         bool CanAct() { return HasStarted && !Paused && !Rules.Won && !Rules.Dead && (GuidedLessonsActive ? GuidedLessonStage >= 1 : Clock.CurrentBeat >= 4) && !TutorialTransitionActive && !TutorialCameraActive && !BossEntryTransitionActive && !beatStairControlOwned; }
 
@@ -787,12 +804,13 @@ namespace MidnightMusicRoom
         {
             if(Clock==null||Rules==null||returningToTitle)return;
             if(TickStoryIntro())return;
-            if (!Paused) { if (!TutorialWorldFrozen) localTime += Mathf.Min(Time.unscaledDeltaTime, .1f); if (HasStarted) Clock.Tick(); if (OnboardingAbilitiesUnlocked && !TutorialCameraActive && !BossEntryTransitionActive) TickBossSlamAttacks(); }
+            if (!Paused) { if (!TutorialWorldFrozen) localTime += Mathf.Min(Time.unscaledDeltaTime, .1f); if (HasStarted) Clock.Tick(); }
             bool hardwareFocused=ReadHardwareInput&&CanReadHardware()&&Application.isFocused;
             if(mouseCaptured&&(!hardwareFocused||Paused||Rules.Dead||Rules.Won))ReleaseMouseCapture();
             var keyboard = hardwareFocused ? Keyboard.current : null;
             ReadSystemKeys(keyboard);
             if (returningToTitle) return;
+            if (ReadTemporaryBossJump(keyboard)) return;
             TickDoorInteraction(keyboard);
             if (hud.ConsumedMenuInput)
             {
@@ -817,6 +835,7 @@ namespace MidnightMusicRoom
                     TickReplies();
                     if (keyboard != null && keyboard.eKey.wasPressedThisFrame) SubmitParry();
                     if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !DoorPromptAvailable) SubmitDodge(move);
+                    TickBufferedDodge();
                     var mouse = hardwareFocused ? Mouse.current : null;
                     ReadAttackButtons(keyboard, mouse);
                     if(mouseCaptured&&mouse!=null)
@@ -830,6 +849,7 @@ namespace MidnightMusicRoom
                     int? movementBeat = grooveMovement.ObservePosition(Clock.AudioElapsed, PlayerPosition.x, PlayerPosition.z, GrooveEligible());
                     // Movement keeps its animation tracker but never awards heavy-attack charge.
                 }
+                if (OnboardingAbilitiesUnlocked && !TutorialCameraActive && !BossEntryTransitionActive) TickBossSlamAttacks();
                 if (OnboardingAbilitiesUnlocked && !BossEntryGateBlocksWave && !BeatStairArenaGrace) encounter?.Tick(CrossGuardMotionClock.FromClock(Clock,localTime),localTime);
                 if(CanAct() && OnboardingAbilitiesUnlocked)
                 {
@@ -979,7 +999,7 @@ namespace MidnightMusicRoom
 
         void UpdateLookAngles()
         {
-            if (RouteCameraOwnsLook) { CameraRig.SetOrbitAngles(90, routeCameraMode == 3 ? 22 : 25); return; }
+            if (routeCameraOwned && routeCameraMode == 1) { CameraRig.SetOrbitAngles(90, 25); return; }
             float dt=Mathf.Min(Time.unscaledDeltaTime,.05f);
             cameraYaw=Mathf.SmoothDampAngle(cameraYaw,cameraYawTarget,ref cameraYawVelocity,.08f,Mathf.Infinity,dt);
             cameraPitch=Mathf.SmoothDamp(cameraPitch,cameraPitchTarget,ref cameraPitchVelocity,.08f,Mathf.Infinity,dt);
@@ -1069,7 +1089,8 @@ namespace MidnightMusicRoom
             linkedPulse?.SetBeat(beat,beat%4==0?1:.65f,beat%4==0);
             if(beat>=4){bool combat=false;if(!Rules.Dead&&!Rules.Won)foreach(var e in enemies)if(e.IsAlive&&(encounter==null||encounter.IsCombatActive(e))&&Vector3.Distance(e.Root.position,PlayerRoot.position)<7&&HasCombatLineTo(e)){combat=true;break;}audioSystem.RequestCombatMix(combat);}
             if(beat<4||Rules.Dead||Rules.Won||TutorialTransitionActive||TutorialCameraActive||BossEntryTransitionActive||!OnboardingAbilitiesUnlocked)return;
-            AdvanceAttackTimeline(musicTrack.BeatTime(beat));ResolveEnemyStrikes(beat);if(Rules.Dead || EchoActive)return;
+            // Enemy contact resolves in Update after this frame's E/SPACE input and movement.
+            AdvanceAttackTimeline(musicTrack.BeatTime(beat));if(Rules.Dead || EchoActive)return;
             foreach(var e in enemies)
             {
                 if(!e.IsAlive||(encounter!=null&&!encounter.IsCombatActive(e))||e.Telegraphing||e.Slam.Active||localTime<e.StaggerUntil||beat<e.NextAttackBeat)continue;

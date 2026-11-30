@@ -95,8 +95,21 @@ namespace MidnightMusicRoom
             ResetRoute();UpdateSurfaces(0);
             ClockyardRouteAtmosphere.Attach(gameObject,game);
         }
-        Transform Slab(Transform parent,string name,Rect bounds,float top,Material material)=>
-            Wall(parent,name,new Vector3(bounds.center.x,top-.18f,bounds.center.y),new Vector3(bounds.width,.36f,bounds.height),material);
+        Transform Slab(Transform parent,string name,Rect bounds,float top,Material material)
+        {
+            Rect visible=bounds;
+            // D's original floor ends at x=6.6. The safe support overlaps it by .6m,
+            // but drawing both coplanar tops makes that bridge seam flicker on camera movement.
+            if(name=="S_Fixed")visible.xMin=6.6f;
+            var slab=Wall(parent,name,new Vector3(visible.center.x,top-.18f,visible.center.y),new Vector3(visible.width,.36f,visible.height),material);
+            if(name=="S_Fixed")
+            {
+                var collider=slab.GetComponent<BoxCollider>();
+                collider.center=new Vector3((bounds.center.x-visible.center.x)/visible.width,0,0);
+                collider.size=new Vector3(bounds.width/visible.width,1,1);
+            }
+            return slab;
+        }
         Transform Wall(Transform parent,string name,Vector3 position,Vector3 size,Material material)
         {
             var go=GameObject.CreatePrimitive(PrimitiveType.Cube);go.name=name;go.transform.SetParent(parent,true);
@@ -163,6 +176,11 @@ namespace MidnightMusicRoom
                 // Keep the take-off slab under the body; the destination exists by launch.
                 int visibleTarget=time+1e-6>=launch||revealedNext==target?target:-1;
                 SetRevealedPlatforms(support,visibleTarget);return;
+            }
+            if(!InLane(game.PlayerPosition)&&!EntryApron(game.PlayerPosition))
+            {
+                revealedAnchor=revealedNext=-1;nextRevealBeat=double.PositiveInfinity;
+                SetRevealedPlatforms(-1,-1);return;
             }
             int standing=FindSupport(game.PlayerPosition);
             if(standing<0)

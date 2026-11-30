@@ -1,10 +1,11 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace MidnightMusicRoom
 {
     public sealed partial class FreeRhythmCombatController
     {
-        [Header("Temporary playtest shortcut — disable to remove the button")]
+        [Header("Temporary playtest shortcut — press 1; disable to remove the hotkey")]
         public bool enableTemporaryBossJump = true;
         double temporaryBossJumpReadyAt;
         public int TemporaryBossJumpCount { get; private set; }
@@ -13,9 +14,13 @@ namespace MidnightMusicRoom
             !TutorialCameraActive && !TutorialTransitionActive && !BossEntryTransitionActive &&
             Time.unscaledTimeAsDouble >= temporaryBossJumpReadyAt;
 
-        void InstallTemporaryBossJumpButton()
+        bool ReadTemporaryBossJump(Keyboard keyboard)
         {
-            if (hud && linkedMap) TemporaryBossJumpButton.Attach(this, hud);
+            // Edge-triggered, using the same focus-gated keyboard as all gameplay input.
+            // No HUD control is created; keep the existing reset/wave/music handoff.
+            if (keyboard == null || !keyboard.digit1Key.wasPressedThisFrame ||
+                (hud && hud.MenuPage == "Guide")) return false;
+            return JumpToBossForPlaytest();
         }
 
         // Reuse the existing checkpoint restore, wave director and music event path.

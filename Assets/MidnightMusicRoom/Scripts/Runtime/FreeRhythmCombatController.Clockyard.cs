@@ -138,6 +138,11 @@ namespace MidnightMusicRoom
         float RouteGroundHeight(Vector3 p)
         {
             if(TryBeatStairCameraFloor(p,out float stairFloor))return stairFloor;
+            // Keep normal rear framing down F, smoothing only the stair tread height.
+            float descendStart=ClockyardOrigin.x+ClockyardRouteGeometry.StairStartCell*ChoirCell;
+            float descendEnd=ClockyardOrigin.x+ClockyardRouteGeometry.StairEndCell*ChoirCell;
+            if(linkedMap&&p.x>=descendStart&&p.x<=descendEnd&&p.z>=51.3f&&p.z<=55.5f)
+                return DescendingCameraFloor(p.x);
             // Short downward cast chooses the surface beneath the current feet, never an upper floor/ceiling.
             if(Physics.Raycast(p+Vector3.up*.28f,Vector3.down,out var hit,1.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)&&hit.normal.y>.55f)
                 return hit.point.y;
