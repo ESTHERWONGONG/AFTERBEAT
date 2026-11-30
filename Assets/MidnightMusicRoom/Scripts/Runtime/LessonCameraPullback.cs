@@ -7,7 +7,9 @@ namespace MidnightMusicRoom
     public sealed class LessonCameraPullback : MonoBehaviour
     {
         FreeRhythmCombatController owner;
-        Transform head;
+        Vector3 introEye, introRear;
+        Quaternion introLook, introRearLook;
+        bool introCaptured;
         Renderer[] renderers;
         bool[] originalHidden;
         bool hiding, hadPose;
@@ -19,19 +21,18 @@ namespace MidnightMusicRoom
             Restore(); owner=value; renderers=skins;
             originalHidden=new bool[skins.Length];
             for(int i=0;i<skins.Length;i++)if(skins[i])originalHidden[i]=skins[i].forceRenderingOff;
-            head=null;
-            foreach(var t in subject.GetComponentsInChildren<Transform>())
-                if(t.name=="Head"||t.name.EndsWith(":Head")||t.name.EndsWith("_Head")){head=t;break;}
+            introCaptured=false;
             hadPose=false;deathAge=0;
         }
         void LateUpdate()
         {
             if(owner==null||owner.Rules==null||owner.Clock==null||owner.PlayerRoot==null||owner.CameraRig==null||owner.CameraRig.OutputCamera==null){Restore();return;}
             var camera=owner.CameraRig.OutputCamera.transform;
-            if(!owner.HasStarted){Restore();deathAge=0;hadPose=false;return;}
+            if(!owner.HasStarted){Restore();deathAge=0;hadPose=false;introCaptured=false;return;}
             if(owner.Paused&&hadPose&&(owner.TutorialCameraActive||owner.BossEntryTransitionActive))
             {camera.SetPositionAndRotation(frozenPosition,frozenRotation);return;}
-            Vector3 eye=head?head.position:owner.PlayerPosition+Vector3.up*1.05f;
+            // A camera eye is a gameplay anchor, not an animated skull.
+            Vector3 eye=owner.PlayerPosition+Vector3.up*1.05f;
             eye+=owner.PlayerRoot.forward*.12f;
             Vector3 position=camera.position;Quaternion rotation=camera.rotation;
             bool active=false,hide=false;
@@ -54,10 +55,15 @@ namespace MidnightMusicRoom
                 // Its existing wave gate/timing still runs; no unassigned fallback shot overrides the rig.
                 if(owner.GuidedLessonsActive&&owner.GuidedLessonStage==0)
                 {
+                    if(!introCaptured)
+                    {
+                        introEye=eye;introLook=Quaternion.LookRotation(owner.PlayerRoot.forward,Vector3.up);
+                        introRear=position;introRearLook=rotation;introCaptured=true;
+                    }
                     float u=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,1,owner.LessonIntroProgress));
-                    position=Vector3.Lerp(eye,position,u);
-                    rotation=Quaternion.Slerp(Quaternion.LookRotation(owner.PlayerRoot.forward,Vector3.up),rotation,u);
-                    hide=Vector3.Distance(position,eye)<.55f;active=true;
+                    position=Vector3.Lerp(introEye,introRear,u);
+                    rotation=Quaternion.Slerp(introLook,introRearLook,u);
+                    hide=Vector3.Distance(position,introEye)<.55f;active=true;
                 }
                 else if(owner.TeachingDropCameraActive)
                 {

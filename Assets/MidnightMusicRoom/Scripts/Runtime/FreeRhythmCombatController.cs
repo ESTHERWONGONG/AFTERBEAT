@@ -747,6 +747,7 @@ namespace MidnightMusicRoom
                 return true;
             }
             bufferedDodge=false;
+            CaptureTutorialDodge();
             CapturePrecisionDodge();
             CancelAttackPipeline();fullBodyMotion?.CancelReceiving();
             Vector3 world = CameraSpaceDirection(direction);
@@ -1095,6 +1096,7 @@ namespace MidnightMusicRoom
             {
                 if(!e.IsAlive||(encounter!=null&&!encounter.IsCombatActive(e))||e.Telegraphing||e.Slam.Active||localTime<e.StaggerUntil||beat<e.NextAttackBeat)continue;
                 if(!HasCombatLineTo(e))continue;
+                if(!PrepareTutorialStrike(e,beat))continue;
                 if(e.IsBoss && BossDecisionLocked(e,beat))continue;
                 if(TryEnterBossSecondPhase(e,beat))continue;
                 if(e.IsBoss && !SelectBossAttack(e,beat))continue;
@@ -1140,6 +1142,8 @@ namespace MidnightMusicRoom
                     enemy.StrikeFX?.Resolve(PuppetStrikeResult.Air);
                     GameplayEvent?.Invoke("EnemyAttackMissed");
                 }
+                ObserveTutorialStrike(enemy,strikeBeat,inRange&&guardBeat==strikeBeat&&!IsUnblockable(enemy));
+                if(TutorialPractice(enemy))enemy.NextAttackBeat=Math.Max(enemy.NextAttackBeat,beat+4);
                 if(enemy.IsBoss) FinishBossOrdinaryAttack(enemy,false);
                 else enemy.PhraseStep=(enemy.PhraseStep+1)%2;
                 if (enemy.PhraseStep==0) enemy.NextAttackBeat=Math.Max(enemy.NextAttackBeat,beat+(IsTeachingEnemy(enemy)?4:enemy.IsBoss?BossRestBeats(enemy):3));
@@ -1214,7 +1218,10 @@ namespace MidnightMusicRoom
             if(Rules.Dead||Rules.Won||source!=null&&!HasCombatLineTo(source))return false;
             if(localTime<invulnerableUntil){SuccessfulDodges++;Feedback="Dodge successful · catch the next beat";GameplayEvent?.Invoke("DodgeSucceeded");return false;}
             counterOpening.Clear(); preciseDodgeTarget=null; preciseDodgeBeat=perfectGuardBeat=-1;
-            ClearEcho();CancelAttackPipeline();Rules.Hurt(source!=null&&source.HeavyStrike?2:1);ClearGrooveIntent();
+            // The entrance exercise can be retried in place; the rest of the level retains normal damage/death.
+            int incomingDamage=source!=null&&source.HeavyStrike?2:1;
+            if(TutorialPractice(source)&&Rules.Health<=incomingDamage)Rules.RestoreHealth(incomingDamage+1-Rules.Health);
+            ClearEcho();CancelAttackPipeline();Rules.Hurt(incomingDamage);ClearGrooveIntent();
             combatHurtVoices?.PlayerHurt(source!=null&&source.HeavyStrike,Rules.Dead);
             grooveToast="";grooveToastUntil=localTime+1;HurtCount++;hurtAt=localTime;fullBodyMotion?.BeginReceiving(HurtCount);
             if(launch){Vector3 away=PlayerRoot.position-impactPoint;away.y=0;bossLaunch.Begin(localTime,away,bossLaunchCells*(floorPulse!=null?floorPulse.CellSize:1.2f),bossLaunchSeconds,bossLaunchHeight);BossPlayerLaunchCount++;}

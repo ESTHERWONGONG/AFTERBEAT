@@ -99,7 +99,7 @@ namespace MidnightMusicRoom
             }
             if(!e.Telegraphing||e.ResolveBeat<0)return false;
             remaining=game.musicTrack.BeatTime(e.ResolveBeat)-game.Clock.AudioElapsed;
-            dodge=game.AttackUnblockable(e);
+            dodge=game.AttackUnblockable(e)||game.TutorialDodgeExercise;
             return remaining>=-.025&&remaining<=game.musicTrack.Interval(e.ResolveBeat);
         }
         Vector3 LimbPoint(Flash f)
@@ -171,7 +171,9 @@ namespace MidnightMusicRoom
                 PreciseTimingNow=nearest>=0&&nearest<=game.Rules.PerfectWindow;
                 DisplayProgress=1-Mathf.Clamp01((float)(nearest/game.musicTrack.Interval(selected.enemy.ResolveBeat)));
                 key.text=selectedDodge?"SPACE":"E";key.fontSize=selectedDodge?20:29;caption.text="";shield.enabled=!selectedDodge;
-                rim.SetState(selectedDodge?1:0,DisplayProgress,PreciseTimingNow?1:0);
+                // A suggested tutorial dodge does not turn a blockable strike into a red hazard.
+                bool unblockable=game.AttackUnblockable(selected.enemy)||selected.enemy.BossRushPhase==2;
+                rim.SetState(selectedDodge?(unblockable?1:3):0,DisplayProgress,PreciseTimingNow?1:0);
                 Place(selected.enemy.Root.position+Vector3.up*selected.enemy.HeadHeight*.60f,new Vector2(88,24));
             }
             else {group.alpha=0;VisibleState="Hidden";VisibleEnemyId=-1;DisplayProgress=0;}
@@ -206,7 +208,7 @@ namespace MidnightMusicRoom
             LessonGoldMesh.Arc(v,c,63,0,360,1.1f,LessonGoldMesh.Alpha(ink,.35f));
             if(progress>.001f)LessonGoldMesh.Arc(v,c,63,90-360*progress,90,2.2f+accent,Color.Lerp(ink,pale,accent));
             LessonGoldMesh.Star(v,c+Vector2.right*63,3.5f,gold);LessonGoldMesh.Star(v,c+Vector2.left*63,3.5f,gold);
-            if(state==1){for(int x=-1;x<=1;x++){Vector2 a=c+new Vector2(x*14,34);LessonGoldMesh.Line(v,a+new Vector2(-5,-8),a+new Vector2(4,0),2,pale);LessonGoldMesh.Line(v,a+new Vector2(4,0),a+new Vector2(-5,8),2,pale);}}
+            if(state==1||state==3){for(int x=-1;x<=1;x++){Vector2 a=c+new Vector2(x*14,34);LessonGoldMesh.Line(v,a+new Vector2(-5,-8),a+new Vector2(4,0),2,pale);LessonGoldMesh.Line(v,a+new Vector2(4,0),a+new Vector2(-5,8),2,pale);}}
             else if(state==2){LessonGoldMesh.Star(v,c+Vector2.up*33,14,pale);LessonGoldMesh.Arc(v,c+Vector2.up*33,19,32,146,1,gold);LessonGoldMesh.Arc(v,c+Vector2.up*33,19,212,326,1,gold);}
         }
     }

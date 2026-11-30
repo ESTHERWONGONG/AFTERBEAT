@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace MidnightMusicRoom
 {
-    /// <summary>One contextual reminder. Five visible steps, never five simultaneous instructions.</summary>
+    /// <summary>One contextual reminder. Four combat exercises, with an unnumbered movement warm-up.</summary>
     public sealed class OnboardingLessonPresentation : MonoBehaviour
     {
         RectTransform host,panel;
@@ -35,7 +35,7 @@ namespace MidnightMusicRoom
             shade.color=new Color(.018f,.024f,.032f,.86f);shade.raycastTarget=false;
             var border=Child(r.panel,"BrassUnderline",new Vector2(.08f,.07f),new Vector2(.92f,.075f)).gameObject.AddComponent<UnityEngine.UI.Image>();
             border.color=new Color(.65f,.51f,.30f,.65f);border.raycastTarget=false;
-            r.steps=Label(r.panel,"FiveStepProgress",new Vector2(.08f,.81f),new Vector2(.92f,.96f),body,12);
+            r.steps=Label(r.panel,"FourStepProgress",new Vector2(.08f,.81f),new Vector2(.92f,.96f),body,12);
             r.steps.alignment=TextAlignmentOptions.Center;r.steps.characterSpacing=9;
             r.title=Label(r.panel,"LessonTitle",new Vector2(.06f,.62f),new Vector2(.94f,.82f),headings,19);r.title.alignment=TextAlignmentOptions.Center;
             r.key=Label(r.panel,"InputKey",new Vector2(.05f,.29f),new Vector2(.95f,.60f),headings,27);r.key.alignment=TextAlignmentOptions.Center;
@@ -71,14 +71,18 @@ namespace MidnightMusicRoom
             float outgoing=transitionAt>=0?Mathf.Clamp01((float)((now-transitionAt)/.45)):0;
             visibility.alpha=transitionAt>=0?1-Mathf.SmoothStep(0,1,outgoing):Mathf.SmoothStep(0,1,(float)((now-enteredAt)/.18));
             panel.localScale=Vector3.one;dissolve.SetPhase(transitionAt>=0?outgoing:-1);if(transitionAt>=0)return;
-            steps.text="";for(int i=1;i<=5;i++)steps.text+=(i<shownStage?"<color=#C9AA73>◆</color>":i==shownStage?"<color=#FFF0C6>◆</color>":"<color=#77684E>◇</color>")+(i<5?" ":"");
+            steps.text="";
+            if(shownStage>1)for(int i=2;i<=5;i++)steps.text+=(i<shownStage?"<color=#C9AA73>◆</color>":i==shownStage?"<color=#FFF0C6>◆</color>":"<color=#77684E>◇</color>")+(i<5?" ":"");
             title.text=(v.LessonTitle??"").ToUpperInvariant();instruction.text=v.LessonInstruction??"";
             bool movement=shownStage==1;key.text=movement?"":v.LessonKey;
             for(int i=0;i<4;i++){directionKeys[i].gameObject.SetActive(movement);directionKeys[i].color=(v.LessonDirectionMask&(1<<i))!=0?new Color(1,.93f,.72f):new Color(.65f,.60f,.50f);}
             // Timing practice reuses the existing beat lane; other attack cards need only the key.
             score.gameObject.SetActive(movement||v.LessonShowTiming);
-            key.rectTransform.anchorMin=v.LessonShowTiming?new Vector2(.05f,.31f):new Vector2(.05f,.29f);
-            key.rectTransform.anchorMax=v.LessonShowTiming?new Vector2(.17f,.55f):new Vector2(.95f,.60f);
+            key.rectTransform.anchorMin=v.LessonShowTiming?new Vector2(.05f,.42f):new Vector2(.05f,.29f);
+            key.rectTransform.anchorMax=v.LessonShowTiming?new Vector2(.95f,.62f):new Vector2(.95f,.60f);
+            var lane=(RectTransform)score.transform;
+            lane.anchorMin=new Vector2(.05f,v.LessonShowTiming?.27f:.31f);lane.anchorMax=new Vector2(.95f,v.LessonShowTiming?.41f:.55f);
+            key.fontSize=v.LessonShowTiming?22:27;
             score.SetState(v,movement?1:shownStage);
         }
         static RectTransform Child(RectTransform parent,string name,Vector2 a,Vector2 b)
@@ -164,7 +168,7 @@ namespace MidnightMusicRoom
             }
             // A square keycap matches the functional menu keys. Only the lane carries rhythm motion.
             Vector2 keyCentre=P(.065f,.50f);float keyHalf=Mathf.Min(h*.38f,23f);
-            KeyOutline(v,keyCentre,keyHalf,LessonGoldMesh.Alpha(gold,.8f));
+            if(!data.LessonShowTiming)KeyOutline(v,keyCentre,keyHalf,LessonGoldMesh.Alpha(gold,.8f));
             if(!data.LessonShowTiming)
             {
                 // A small directional strike sign; the actual instruction and counter remain live text.

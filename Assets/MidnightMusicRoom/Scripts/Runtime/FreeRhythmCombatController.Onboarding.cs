@@ -25,7 +25,12 @@ namespace MidnightMusicRoom
         public bool TeachingDropCameraActive => HasStarted && teachingDropAt >= 0 && TeachingDropProgress < 1;
         public bool TutorialCameraActive => HasStarted && GuidedLessonsActive && (GuidedLessonStage == 0 || TeachingDropCameraActive);
         int lessonDirectionMask, lessonStreak, lessonCombatStep;
-        public bool LessonComboLearned => lessonCombatStep >= 3;
+        bool lessonComboLearned, lessonRhythmLearned;
+        int lessonDefencePart, lessonDodgeBeat=-1;
+        FreeEnemy lessonDodgeTarget;
+        public bool LessonComboLearned => lessonComboLearned;
+        public int LessonDefencePart => lessonDefencePart;
+        public bool TutorialDodgeExercise => GuidedLessonsActive && GuidedLessonStage==3 && lessonCombatStep==2 && lessonDefencePart==1;
         public int TutorialStep => GuidedLessonStage == 1 ? 1 : GuidedLessonStage == 3 ? lessonCombatStep + 2 : GuidedLessonStage >= 4 ? 6 : 0;
         public bool CarpetMovementRestricted => HasStarted && GuidedLessonsActive && GuidedLessonStage <= 1;
         public Bounds MovementLessonBounds { get; private set; }
@@ -38,7 +43,8 @@ namespace MidnightMusicRoom
         {
             teachingDropAt = -100; teachingDropShown = false; lessonAttackIds.Clear();
             GuidedLessonStage = GuidedLessonsActive ? 0 : 4;
-            lessonDirectionMask = lessonStreak = lessonCombatStep = 0;
+            lessonDirectionMask = lessonStreak = lessonCombatStep = lessonDefencePart = 0;
+            lessonComboLearned=lessonRhythmLearned=false;lessonDodgeBeat=-1;lessonDodgeTarget=null;
             Array.Clear(lessonTravel, 0, lessonTravel.Length);
             lessonEnteredAt = 0; lessonAdvanceAt = lessonSucceededAt = lessonInputAt = -100; lessonInputOnBeat = false;
             // Conservative fallback lies entirely on the opening runner; replace with its real bounds when loaded.
@@ -55,6 +61,12 @@ namespace MidnightMusicRoom
             if (GuidedLessonStage == 3 && lessonAdvanceAt >= 0 && Clock.AudioElapsed >= lessonAdvanceAt && ActiveAttack == null && !Attacks.HasBuffered && !BeatHitPending)
             {
                 lessonCombatStep++; lessonAdvanceAt = -100; lessonEnteredAt = Clock.AudioElapsed;
+                // One actor demonstrates one task. Give the new prompt time to settle before its first tell.
+                if(tutorialLead!=null)
+                {
+                    tutorialLead.PhraseStep=0;
+                    tutorialLead.NextAttackBeat=Math.Max(tutorialLead.NextAttackBeat,Clock.CurrentBeat+3);
+                }
                 GameplayEvent?.Invoke("TutorialAttackStep");
             }
         }
@@ -130,19 +142,61 @@ namespace MidnightMusicRoom
         {
             if (!GuidedLessonsActive || GuidedLessonStage != 3 || !IsTeachingEnemy(target) || lessonAdvanceAt >= 0) return;
             lessonInputAt=Clock.AudioElapsed; lessonInputOnBeat=plan.OnBeat;
-            bool success = lessonCombatStep == 0 ? plan.Kind == RhythmAttackKind.Light :
-                lessonCombatStep == 1 ? plan.Kind == RhythmAttackKind.Heavy :
-                lessonCombatStep == 3 && plan.Kind == RhythmAttackKind.Light && plan.Perfect;
-            if (!success) return;
-            lessonSucceededAt=Clock.AudioElapsed;
-            if (lessonCombatStep == 3) { lessonStreak=1; EnterLesson(4); }
-            else lessonAdvanceAt=Clock.AudioElapsed+.45;
+            if(lessonCombatStep==3)
+            {
+                // Rhythm is a reward to discover, not a compulsory frame-perfect exam.
+                if(plan.Kind==RhythmAttackKind.Light && plan.OnBeat)lessonRhythmLearned=true;
+                TryFinishRhythmLesson();return;
+            }
+            bool success=lessonCombatStep==0?plan.Kind==RhythmAttackKind.Light:
+                lessonCombatStep==1&&plan.Kind==RhythmAttackKind.Heavy;
+            if(!success)return;
+            lessonSucceededAt=Clock.AudioElapsed;lessonAdvanceAt=Clock.AudioElapsed+.45;
         }
         void ObserveTutorialCombo(FreeEnemy target)
         {
-            if (!GuidedLessonsActive || GuidedLessonStage != 3 || !IsTeachingEnemy(target) || lessonCombatStep != 2 || lessonAdvanceAt >= 0) return;
-            lessonSucceededAt=Clock.AudioElapsed; lessonAdvanceAt=Clock.AudioElapsed+.45;
-            GameplayEvent?.Invoke("LessonComboLearned");
+            if (!GuidedLessonsActive || GuidedLessonStage != 3 || !IsTeachingEnemy(target) || lessonCombatStep != 3 || lessonAdvanceAt >= 0) return;
+            lessonComboLearned=true;GameplayEvent?.Invoke("LessonComboLearned");TryFinishRhythmLesson();
+        }
+
+        void TryFinishRhythmLesson()
+        {
+            if(!lessonComboLearned||!lessonRhythmLearned)return;
+            lessonStreak=1;EnterLesson(4);
+        }
+
+        bool TutorialPractice(FreeEnemy enemy) => GuidedLessonsActive && GuidedLessonStage==3 && IsTeachingEnemy(enemy);
+        bool PrepareTutorialStrike(FreeEnemy enemy,int beat)
+        {
+            if(!TutorialPractice(enemy))return true;
+            // No unsolicited attacks while learning O, P or the musical phrase.
+            if(lessonCombatStep!=2||lessonAdvanceAt>=0)return false;
+            enemy.PhraseStep=lessonDefencePart==0?0:1;
+            return true;
+        }
+        void CaptureTutorialDodge()
+        {
+            lessonDodgeTarget=null;lessonDodgeBeat=-1;
+            if(!TutorialDodgeExercise||tutorialLead==null||!tutorialLead.Telegraphing||!EnemyStrikeContainsPlayer(tutorialLead))return;
+            double remaining=SongAt(tutorialLead.ResolveBeat)-Clock.AudioElapsed;
+            if(remaining<-.02||remaining>.36)return;
+            lessonDodgeTarget=tutorialLead;lessonDodgeBeat=tutorialLead.ResolveBeat;
+        }
+        void ObserveTutorialStrike(FreeEnemy enemy,int beat,bool guarded)
+        {
+            if(!TutorialPractice(enemy)||lessonCombatStep!=2||lessonAdvanceAt>=0)return;
+            if(lessonDefencePart==0&&guarded)
+            {
+                lessonDefencePart=1;lessonSucceededAt=lessonEnteredAt=Clock.AudioElapsed;
+                enemy.NextAttackBeat=Math.Max(enemy.NextAttackBeat,beat+4);
+                GameplayEvent?.Invoke("TutorialGuardLearned");
+            }
+            else if(lessonDefencePart==1&&enemy==lessonDodgeTarget&&beat==lessonDodgeBeat&&localTime<invulnerableUntil)
+            {
+                lessonDefencePart=2;lessonSucceededAt=Clock.AudioElapsed;lessonAdvanceAt=Clock.AudioElapsed+.65;
+                GameplayEvent?.Invoke("TutorialDodgeLearned");
+            }
+            lessonDodgeTarget=null;lessonDodgeBeat=-1;
         }
 
         void PopulateGuidedLessonSnapshot(FreeCombatHudSnapshot value)
@@ -153,7 +207,7 @@ namespace MidnightMusicRoom
             value.LessonDirectionMask=lessonDirectionMask;value.LessonIntroProgress=LessonIntroProgress;
             value.LessonEnteredAt=lessonEnteredAt;value.LessonSucceededAt=lessonSucceededAt;
             value.LessonInputAt=lessonInputAt;value.LessonInputOnBeat=lessonInputOnBeat;
-            value.LessonShowTiming=TutorialStep==5;
+            value.LessonShowTiming=GuidedLessonStage==3&&lessonCombatStep==3;
             value.LessonTitle=value.LessonInstruction=value.LessonKey="";
             value.LessonProgress=lessonAdvanceAt>=0?1:0;value.LessonGoal=1;
             if (GuidedLessonStage==1)
@@ -165,8 +219,19 @@ namespace MidnightMusicRoom
             {
                 if(lessonCombatStep==0){value.LessonTitle="Light attack";value.LessonKey="O";value.LessonInstruction=encounter!=null&&!encounter.Triggered?"Follow the carpet to your foe.":"Land one hit.";}
                 else if(lessonCombatStep==1){value.LessonTitle="Heavy attack";value.LessonKey="P";value.LessonInstruction="One press. Two beats.";}
-                else if(lessonCombatStep==2){value.LessonTitle="Combo";value.LessonKey="O  O  O";value.LessonInstruction="Land three linked light hits.";}
-                else{value.LessonTitle="Perfect timing";value.LessonKey="O";value.LessonInstruction="Strike as the lights meet.";}
+                else if(lessonCombatStep==2)
+                {
+                    value.LessonTitle=lessonDefencePart==0?"Guard the strike":"Slip the strike";
+                    value.LessonKey=lessonDefencePart==0?"E":"SPACE";
+                    value.LessonInstruction=lessonDefencePart==0?"Tap at the red flash.":"Roll past the incoming swing.";
+                    value.LessonGoal=2;value.LessonProgress=lessonDefencePart;
+                }
+                else
+                {
+                    value.LessonTitle="Find your rhythm";value.LessonKey=lessonComboLearned?"O":"O  O  O";
+                    value.LessonInstruction=!lessonComboLearned?"Link three hits. Catch the beat.":"Tap O as the lights meet.";
+                    value.LessonGoal=2;value.LessonProgress=(lessonComboLearned?1:0)+(lessonRhythmLearned?1:0);
+                }
             }
         }
     }
