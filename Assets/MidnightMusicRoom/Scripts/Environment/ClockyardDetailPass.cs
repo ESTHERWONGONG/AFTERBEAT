@@ -37,7 +37,7 @@ namespace MidnightMusicRoom
             {
                 FinishSurfaces();ReplaceArches();ReplaceBells();AddOfferings();ReplaceMatte();
                 if(name.Contains("FreeCombat")) { FinishLighting(); ClockyardReferenceLightPass.Attach(gameObject); }
-                Initialized=true;SetDetail(true);ClockyardTripoArchitecturePass.Attach(gameObject);
+                Initialized=true;SetDetail(true);ClockyardTripoArchitecturePass.Attach(gameObject);ClockyardFoyerAltar.Attach(gameObject);
             }
             catch(Exception error)
             { Failure=error.Message;SetDetail(false);Debug.LogError("Cloister detail: "+error.Message,this);yield break; }

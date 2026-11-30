@@ -21,14 +21,12 @@ namespace MidnightMusicRoom
 
         float ReadablePunchExtension(float progress)
         {
-            // Measured from the reused clips, after the hand starts travelling forwards.
-            // Jab has a long authored near-extension tail: distribute its forward travel
-            // over the beat rather than arriving early and holding a straight arm.
+            // Use the existing forward-travel frames immediately. The former mapping
+            // spent half of the short O wind-up in only 22ms of the authored Jab clip.
             if(activeArm==0)
             {
-                if(progress<.5f)return Mathf.Lerp(.145f,.167f,progress*2);
-                if(progress<.75f)return Mathf.Lerp(.167f,.230f,(progress-.5f)*4);
-                return Mathf.Lerp(.230f,boxingTimes.y,(progress-.75f)*4);
+                if(progress<.5f)return Mathf.Lerp(.145f,.230f,progress*2);
+                return Mathf.Lerp(.230f,boxingTimes.y,(progress-.5f)*2);
             }
             return Mathf.Lerp(.295f,boxingTimes.y,progress);
         }
@@ -87,7 +85,7 @@ namespace MidnightMusicRoom
             readableClips[0].SetTime(armTimes[0]);readableClips[1].SetTime(armTimes[1]);
             readableClips[2].SetTime(.02+System.Math.Min(.16,System.Math.Max(0,detailClock-readableGuardAt)));
             for(int i=0;i<3;i++)readableLegClips[i].SetTime(readableClips[i].GetTime());
-            ReadableMotionWeight=Mathf.MoveTowards(ReadableMotionWeight,selected>=0?1:0,dt/(selected>=0?.065f:.12f));
+            ReadableMotionWeight=Mathf.MoveTowards(ReadableMotionWeight,selected>=0?1:0,dt/(selected>=0?(punch?.025f:.065f):.12f));
             ReadableLegWeight=ReadableMotionWeight*(1-readableMovingBlend);
             layers.SetInputWeight(5,ReadableLegWeight);layers.SetInputWeight(6,ReadableMotionWeight);
             if(frozen&&(punch||reply))MaterializeReadableContact(punch?activeArm:beatHitArm);

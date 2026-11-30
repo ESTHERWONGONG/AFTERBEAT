@@ -550,6 +550,8 @@ namespace MidnightMusicRoom
                         CancelAttackPipeline(); RejectLockedHeavy(); return;
                     }
                     if (GuidedLessonsActive && GuidedLessonStage == 2) lessonAttackIds.Add(plan.Id);
+                    // A new direct O owns its own extension, never the previous punch's held impact pose.
+                    if (plan.DirectLight) visualHitstopUntil = -100;
                     AttackCount++;visualAttack=plan;
                     TryBeginPursuit(plan);fullBodyMotion?.SelectHeavyVariant(plan);
                     if (plan.Kind == RhythmAttackKind.Heavy)

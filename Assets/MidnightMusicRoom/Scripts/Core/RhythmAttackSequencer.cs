@@ -97,6 +97,7 @@ namespace MidnightMusicRoom.Core
         public double DirectLightContactSeconds { get; set; }
         public double DirectLightRecoverySeconds { get; set; } = .24;
         public double DirectLightBufferSeconds { get; set; } = .08;
+        public double DirectLightLinkRecoverySeconds { get; set; } = .08;
         // Generic legacy profiles retain their timing; the current charged Martelo profile opts into zero extra lead.
         public double HeavyMinimumWindupSeconds { get; set; }
         public int HeavyLeadBeats { get; set; } = 1;
@@ -126,6 +127,25 @@ namespace MidnightMusicRoom.Core
             ValidateSettings();
             var events = new List<RhythmAttackEvent>(6);
             Advance(events);
+            // A confirmed direct punch may hand over its remaining recovery to the next O.
+            // Never cut the wind-up, duplicate a contact, or bank a second early press.
+            if (kind == RhythmAttackKind.Light && DirectLightContactSeconds > 0 &&
+                pending == null && Active != null && Active.DirectLight && Active.ContactOccurred)
+            {
+                double linkAt = Active.ContactSongTime + DirectLightLinkRecoverySeconds;
+                if (songTime + Epsilon >= linkAt)
+                {
+                    Active.EndSongTime = songTime;
+                    events.Add(new RhythmAttackEvent(RhythmAttackEventKind.Finished, Active, songTime));
+                    Active = null;
+                }
+                else
+                {
+                    // A post-contact press can wait through at most the short impact hold.
+                    // This uses the same single-slot buffer, with no pre-contact mash banking.
+                    Active.EndSongTime = Math.Min(Active.EndSongTime, linkAt);
+                }
+            }
             if (Active != null && pending != null)
                 return new RhythmAttackRequestResult(RhythmAttackRequestStatus.BufferFull, events);
             // Do not bank an early mash for a punch half a second later. Retain a small
@@ -360,7 +380,8 @@ namespace MidnightMusicRoom.Core
 
         void ValidateSettings()
         {
-            if (!Finite(DirectLightContactSeconds)||DirectLightContactSeconds<0||!Finite(DirectLightRecoverySeconds)||DirectLightRecoverySeconds<=0||
+            if (!Finite(DirectLightLinkRecoverySeconds)||DirectLightLinkRecoverySeconds<0||DirectLightLinkRecoverySeconds>DirectLightRecoverySeconds||
+                !Finite(DirectLightContactSeconds)||DirectLightContactSeconds<0||!Finite(DirectLightRecoverySeconds)||DirectLightRecoverySeconds<=0||
                 !Finite(DirectLightBufferSeconds)||DirectLightBufferSeconds<0||DirectLightBufferSeconds>DirectLightRecoverySeconds||
                 !Finite(LateContactGraceSeconds) || LateContactGraceSeconds < 0 ||
                 !Finite(OnBeatWindowSeconds) || OnBeatWindowSeconds <= 0 ||
