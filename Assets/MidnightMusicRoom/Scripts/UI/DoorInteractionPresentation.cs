@@ -10,8 +10,9 @@ namespace MidnightMusicRoom
         [System.Serializable] sealed class AtlasLayout { public AtlasEntry[] entries=System.Array.Empty<AtlasEntry>(); }
         FreeRhythmCombatController game;
         RectTransform host,root;
-        Image key,progress;
+        Image key,progress,keyBacking;
         Sprite idle,active,ring;
+        Material promptInk;
         public bool IsShowing => root && root.localScale.x>.01f;
         public float DisplayedProgress => progress?progress.fillAmount:0;
         public bool UsesStairSpaceArt => idle&&active&&ring;
@@ -30,6 +31,9 @@ namespace MidnightMusicRoom
             var view=obj.AddComponent<DoorInteractionPresentation>();view.game=game;view.host=(RectTransform)hud.transform;
             view.root=(RectTransform)obj.transform;view.root.anchorMin=view.root.anchorMax=new Vector2(.5f,.5f);
             view.root.sizeDelta=new Vector2(220,280);view.root.pivot=new Vector2(.5f,.5f);
+            // Door text must read against the bright brass door, while the shared stair art keeps its original gain.
+            view.promptInk=new Material(ink){name="DoorHoldPrompt_Contrast"};
+            view.promptInk.SetFloat("_InkIntensity",3.2f);
             view.idle=Slice(atlas,layout.entries[0],new Rect(0,0,1,1),"StairSpaceIdle_Reused");
             view.active=Slice(atlas,layout.entries[1],new Rect(0,0,1,1),"StairSpaceActive_Reused");
             // Centre the original gold ring's ink, then correct its source ellipse to a true circle.
@@ -37,11 +41,14 @@ namespace MidnightMusicRoom
             view.ring=Slice(atlas,layout.entries[4],new Rect(.037f,.075f,.92f,.92f),"StairGoldRing_Reused");
             const float radius=74;
             var ringSize=new Vector2(radius*.92f/.341f,radius*.92f/.252f);
-            var track=Picture(view.root,"HoldRingTrack",view.ring,ink,ringSize);track.color=new Color(1,1,1,.22f);
-            view.progress=Picture(view.root,"HoldRingProgress",view.ring,ink,ringSize);
+            var track=Picture(view.root,"HoldRingTrack",view.ring,view.promptInk,ringSize);track.color=new Color(1,1,1,.5f);
+            view.progress=Picture(view.root,"HoldRingProgress",view.ring,view.promptInk,ringSize);
             view.progress.type=Image.Type.Filled;view.progress.fillMethod=Image.FillMethod.Radial360;
             view.progress.fillOrigin=(int)Image.Origin360.Top;view.progress.fillClockwise=true;view.progress.fillAmount=0;
-            view.key=Picture(view.root,"StairSPACE",view.idle,ink,new Vector2(160,80));
+            // Reuse the keycap's own alpha as a dark backing so brass highlights cannot wash out SPACE.
+            view.keyBacking=Picture(view.root,"SpaceContrastBacking",view.idle,null,new Vector2(160,80));
+            view.keyBacking.color=new Color(0,0,0,.94f);
+            view.key=Picture(view.root,"StairSPACE",view.idle,view.promptInk,new Vector2(160,80));
             view.root.localScale=Vector3.zero;
         }
         static Sprite Slice(Texture2D atlas,AtlasEntry entry,Rect crop,string name)
@@ -66,8 +73,9 @@ namespace MidnightMusicRoom
             if(!visible)return;
             root.anchoredPosition=new Vector2((v.x-.5f)*host.rect.width,(v.y-.5f)*host.rect.height);
             float held=game.DoorHoldProgress;progress.fillAmount=held;key.sprite=held>.001f?active:idle;
+            keyBacking.sprite=key.sprite;
         }
         void OnDestroy()
-        {if(idle)Destroy(idle);if(active)Destroy(active);if(ring)Destroy(ring);}
+        {if(idle)Destroy(idle);if(active)Destroy(active);if(ring)Destroy(ring);if(promptInk)Destroy(promptInk);}
     }
 }
