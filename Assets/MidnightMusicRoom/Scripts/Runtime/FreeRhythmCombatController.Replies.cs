@@ -155,6 +155,7 @@ namespace MidnightMusicRoom
             chainHits = plan.SequenceStep == 1 && (referenceGroundCombat || plan.Kind == RhythmAttackKind.Light) ? 1 : continued ? chainHits + 1 : 0;
             lastValidatedLink = plan.Id;
             if (!plan.Finisher || chainHits != 3) return;
+            if (plan.Phrase == "OOO") ObserveTutorialCombo(target);
             chainHits = 0;
             if (!target.IsAlive) return;
             beatHitTarget = target;
@@ -284,7 +285,7 @@ namespace MidnightMusicRoom
             LastAttackDamage=result.Damage;LastKnockbackDistance=0;
             GameplayEvent?.Invoke("AttackContact");
             if(!hit)return;
-            target.Health=Mathf.Max(0,target.Health-result.Damage);beatHitBaseKilled=target.Health==0;
+            target.Health=Mathf.Max(TutorialHealthFloor(target),target.Health-result.Damage);beatHitBaseKilled=target.Health==0;
             combatHurtVoices?.EnemyHurt(target,result.Damage,false,beatHitBaseKilled);
             bool protectedStrike=target.IsAlive&&(target.Charging||target.Slam.Active||target.BossRushActive||
                 (target.DesignId==1&&target.Telegraphing));
@@ -370,7 +371,7 @@ namespace MidnightMusicRoom
             LastBeatHitBonusSongTime=Clock.AudioElapsed;LastBeatHitBonusDamage=result.Damage;
             LastAttackDamage=LastBeatHitBaseDamage+result.Damage;
             LastContactErrorSeconds=Clock.AudioElapsed-SongAt(beat);
-            if(!killedByBase)target.Health=Mathf.Max(0,target.Health-result.Damage);
+            if(!killedByBase)target.Health=Mathf.Max(TutorialHealthFloor(target),target.Health-result.Damage);
             GainConfirmedOContact(beat);
             // The base contact has already played the one character hurt voice.
             // Damage/bonus still settle, but a committed native rush or airborne slam must finish its motion.

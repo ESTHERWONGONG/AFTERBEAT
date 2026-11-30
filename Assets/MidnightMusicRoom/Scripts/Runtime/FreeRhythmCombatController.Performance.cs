@@ -29,7 +29,7 @@ namespace MidnightMusicRoom
 
         void ResetCombatPerformance()
         {
-            counterOpening.Clear(); performancePoise.Clear(); secondPhaseBosses.Clear(); preciseDodgeTarget = null;
+            counterOpening.Clear(); performancePoise.Clear(); secondPhaseBosses.Clear(); bossCadence.Clear(); preciseDodgeTarget = null;
             preciseDodgeBeat = perfectGuardBeat = -1;
             LastFourthBeatHeavy = LastCounterHit = false;
             FourthBeatHeavyCount = CounterHitCount = PrecisionDodgeCount = PoiseBreakCount = 0;
@@ -77,6 +77,7 @@ namespace MidnightMusicRoom
             if (!referenceGroundCombat || enemy == null || !enemy.IsAlive) return;
             counterOpening.Open(enemies.IndexOf(enemy) + 1, Clock.AudioElapsed, musicTrack.Interval(Clock.CurrentBeat) * 3);
             PerformanceRecipient = enemy;
+            if(enemy.IsBoss) ProtectBossCounterWindow(enemy,counterOpening.ExpiresAt);
             Feedback = "Counter ready · strike on the beat";
             if (cause.Length > 0) GameplayEvent?.Invoke(cause);
             GameplayEvent?.Invoke("CounterReady");
@@ -111,7 +112,7 @@ namespace MidnightMusicRoom
 
         void ResetPerformanceActor(FreeEnemy enemy)
         {
-            performancePoise.Remove(enemy); secondPhaseBosses.Remove(enemy);
+            performancePoise.Remove(enemy); secondPhaseBosses.Remove(enemy); bossCadence.Remove(enemy);
             if(counterOpening.Recipient==enemies.IndexOf(enemy)+1)counterOpening.Clear();
         }
 
@@ -125,7 +126,8 @@ namespace MidnightMusicRoom
                 localTime<enemy.KnockbackUntil) return false;
             secondPhaseBosses.Add(enemy);
             // Finish the current native movement before changing cadence. Keep all windup tells readable.
-            enemy.PhraseStep=0; enemy.HeavyStrike=false;
+            enemy.PhraseStep=3; enemy.HeavyStrike=false;
+            BossCadence(enemy).Followup=false;
             enemy.StaggerUntil=Math.Max(enemy.StaggerUntil,localTime+(float)musicTrack.Interval(beat)*2);
             enemy.NextAttackBeat=beat+2;
             PerformanceRecipient=enemy; Feedback="Finale II · the conductor quickens";

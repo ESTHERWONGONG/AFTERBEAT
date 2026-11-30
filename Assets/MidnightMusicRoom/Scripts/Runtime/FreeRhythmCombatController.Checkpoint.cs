@@ -34,7 +34,7 @@ namespace MidnightMusicRoom
         internal void CaptureUpperLandingCheckpoint(Vector3 safeGroundPoint)
         {
             if(upperLandingCheckpoint || !firstDoorCheckpoint || linkedMap==null || Rules==null ||
-                Rules.Dead || Rules.Won || RunDefeatedCount<4)return;
+                Rules.Dead || Rules.Won || RunDefeatedCount<PreBossEnemyCount)return;
             upperLandingCheckpoint=true;
             upperLandingPoint=safeGroundPoint;
             GameplayEvent?.Invoke("CheckpointUnlocked");
@@ -52,7 +52,8 @@ namespace MidnightMusicRoom
             TutorialTransitionCount=1;
             entranceTutorial?.ClearFeedback();
             ArmMappedWave(upperLandingCheckpoint);
-            RunDefeatedCount=upperLandingCheckpoint?4:2; // Completed teaching/guards stay credited; only the remaining wave is re-armed.
+            RunDefeatedCount=upperLandingCheckpoint?PreBossEnemyCount:TutorialEnemyCount; // Completed teaching/guards stay credited; only the remaining wave is re-armed.
+            chapelDoorRequested=upperLandingCheckpoint;
             entryDoor?.Update(true,-1);
             chapelDoor?.Update(upperLandingCheckpoint,-1);
             sideDoor?.Update(false,-1);

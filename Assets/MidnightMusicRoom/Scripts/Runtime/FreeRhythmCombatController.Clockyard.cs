@@ -10,8 +10,10 @@ namespace MidnightMusicRoom
         public enum ClockyardSection { EntranceBattle, LampCloister, Chapel, SideExit }
         public ClockyardSection Section { get; private set; }
         public bool ConnectedRoute => linkedMap;
-        public int RunEnemyCount => EntranceTutorialConfigured ? (ConnectedRoute ? 5 : 2) :
+        public int RunEnemyCount => EntranceTutorialConfigured ? (ConnectedRoute ? 4 : 1) :
             ConnectedRoute ? TotalEnemies + MappedWaveSize(false) + MappedWaveSize(true) : TotalEnemies;
+        public int TutorialEnemyCount => EntranceTutorialConfigured ? 1 : TotalEnemies;
+        public int PreBossEnemyCount => TutorialEnemyCount + MappedWaveSize(false);
         int MappedWaveSize(bool chapel) => Mathf.Min(TotalEnemies, chapel ? 1 : 2);
         public Vector3 SideExit => MapPoint(19,14.48f)+ClockyardBossHallLayout.ExitShift;
         public bool FirstDoorOpen => entryDoor != null && entryDoor.Open;
@@ -125,7 +127,7 @@ namespace MidnightMusicRoom
 
         void ResetCampaign()
         {
-            ResetTutorialTransition(); ResetBossEntryTransition();ResetBeatStairRoute();
+            ResetTutorialTransition(); ResetBossEntryTransition();ResetBeatStairRoute(); ResetDoorInteraction();
             Section=ClockyardSection.EntranceBattle;
             if(!linkedMap)return;
             entryDoor.Update(false,-1);chapelDoor.Update(false,-1);sideDoor.Update(false,-1);
@@ -177,8 +179,8 @@ namespace MidnightMusicRoom
             float dt=Mathf.Min(.10f,Time.unscaledDeltaTime);
             var p=PlayerPosition;
             bool cleared=ExitReady;
-            if(Section==ClockyardSection.EntranceBattle && cleared && !TutorialTransitionComplete &&
-                !TutorialTransitionActive && p.z>=10.6f && Mathf.Abs(p.x)<2.7f) BeginTutorialTransition();
+            // The first gate opens only after a completed, in-range SPACE hold.
+            // The existing transition still owns its animation and music handoff.
             entryDoor.Update(Section!=ClockyardSection.EntranceBattle || (cleared && TutorialTransitionComplete),dt);
             if(Section==ClockyardSection.EntranceBattle && cleared && TutorialTransitionComplete && p.z>=12.70f)
             {
@@ -189,14 +191,14 @@ namespace MidnightMusicRoom
             }
             bool approachCleared=Section==ClockyardSection.LampCloister && cleared;
             if(approachCleared&&ClockyardRouteGeometry.StairCheckpointBounds.Contains(p)) CaptureUpperLandingCheckpoint(ClockyardRouteGeometry.StairCheckpointWorld);
-            chapelDoor.Update(approachCleared||Section>=ClockyardSection.Chapel,dt);
+            chapelDoor.Update((approachCleared && chapelDoorRequested)||Section>=ClockyardSection.Chapel,dt);
             if(approachCleared && BossEntryTransitionComplete && p.x>MapPoint(10.62f,0).x && p.z>MapPoint(0,8.2f).z && Mathf.Abs(p.y-MapPoint(11.7f,10).y)<1.1f)
             {
                 Section=ClockyardSection.Chapel;ArmMappedWave(true);cleared=false;
                 Feedback="Chapel · the Conductor descends";
                 GameplayEvent?.Invoke("ChapelEntered");
             }
-            if(Section==ClockyardSection.Chapel && cleared)
+            if(Section==ClockyardSection.Chapel && cleared && finalDoorRequested)
             {
                 Section=ClockyardSection.SideExit;Feedback="The side door is open · step into the candlelight";
                 GameplayEvent?.Invoke("SideDoorOpened");
@@ -215,7 +217,7 @@ namespace MidnightMusicRoom
             if(!linkedMap)return original;
             switch(Section)
             {
-                case ClockyardSection.EntranceBattle: return ExitReady?"The first gate is open · climb the stone ramp":original;
+                case ClockyardSection.EntranceBattle: return ExitReady?(FirstDoorOpen?"Climb the stone ramp":"Hold SPACE at the first gate"):original;
                 case ClockyardSection.LampCloister: return !encounter.Triggered?"Bell cloister · follow the walls to the forecourt":
                     ExitReady?"Cross the open church doorway":"Forecourt · defeat the guards";
                 case ClockyardSection.Chapel: return "Chapel · defeat the Conductor";

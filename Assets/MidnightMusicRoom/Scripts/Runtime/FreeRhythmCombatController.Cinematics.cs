@@ -110,7 +110,7 @@ namespace MidnightMusicRoom
         bool TryBeginBossEntryTransition()
         {
             if(!HasStarted||Paused||Rules.Dead||Rules.Won||BossEntryTransitionComplete||BossEntryTransitionActive||
-                linkedMap==null||RunDefeatedCount<4||Section<ClockyardSection.LampCloister)return false;
+                linkedMap==null||!ChapelDoorOpen||RunDefeatedCount<PreBossEnemyCount||Section<ClockyardSection.LampCloister)return false;
             Vector3 p=PlayerPosition;
             if(p.x<46.92f||p.x>50.16f||Mathf.Abs(p.z-53.4f)>1.65f||Mathf.Abs(p.y+3.24f)>1.1f)return false;
             BossEntryTransitionActive=true;BossEntryTransitionCount++;

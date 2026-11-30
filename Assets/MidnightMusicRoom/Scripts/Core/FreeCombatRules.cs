@@ -39,6 +39,7 @@ namespace MidnightMusicRoom.Core
 
         private int lastAttackBeat, lastOnBeatHitBeat, chain;
         int lastSequencedContactBeat = -1;
+        long lastDirectLightActionId;
         int beatHitBaseBeat=-1;bool beatHitBaseLanded,beatHitBaseClosed;
 
         public FreeCombatRules(double onBeatWindow = .12, double perfectWindow = .06)
@@ -88,12 +89,15 @@ namespace MidnightMusicRoom.Core
         }
 
         /// <summary>Records a sequenced action at its musical contact, independent of input gating.</summary>
-        public AttackOutcome ResolveSequencedAttack(int sequenceStep,bool heavy,bool onBeat,bool perfect,bool hit,bool finisher,int contactBeat = -1)
+        public AttackOutcome ResolveSequencedAttack(int sequenceStep,bool heavy,bool onBeat,bool perfect,bool hit,bool finisher,int contactBeat = -1,long directLightActionId=0)
         {
             if(Won||Dead||sequenceStep<1||sequenceStep>3||
-                (contactBeat>=0&&contactBeat<=lastSequencedContactBeat))
+                (directLightActionId>0 ? directLightActionId<=lastDirectLightActionId : contactBeat>=0&&contactBeat<=lastSequencedContactBeat))
                 return new AttackOutcome(false,false,false,false,false,0,ComboStep);
-            if(contactBeat>=0)lastSequencedContactBeat=contactBeat;
+            // Direct light contacts are idempotent by action, not by a future beat slot.
+            // Keep the beat ledger for P and Beat Hit; their existing contracts are unchanged.
+            if(directLightActionId>0)lastDirectLightActionId=directLightActionId;
+            if(contactBeat>=0)lastSequencedContactBeat=Math.Max(lastSequencedContactBeat,contactBeat);
             ComboStep=sequenceStep;
             int damage=0;
             if(hit)
@@ -156,6 +160,16 @@ namespace MidnightMusicRoom.Core
             ClearChain();
         }
 
+        // Healing preserves the current score, combo and musical timing ledger.
+        public int RestoreHealth(int amount)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            if (Dead || Won || amount == 0) return 0;
+            int before = Health;
+            Health = Math.Min(MaxHealth, Health + amount);
+            return Health - before;
+        }
+
         public void MarkWon()
         {
             if (!Dead) Won = true;
@@ -167,6 +181,7 @@ namespace MidnightMusicRoom.Core
             Won = false;
             BestChain = OnBeatHits = TotalHits = 0;
             lastAttackBeat = lastSequencedContactBeat = beatHitBaseBeat = -1;
+            lastDirectLightActionId=0;
             beatHitBaseLanded=beatHitBaseClosed=false;
             ClearChain();
         }

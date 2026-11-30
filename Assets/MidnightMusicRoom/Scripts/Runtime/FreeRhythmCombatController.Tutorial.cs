@@ -6,21 +6,21 @@ namespace MidnightMusicRoom
 {
     public sealed partial class FreeRhythmCombatController
     {
-        [Tooltip("Two weak cymbal puppets teach combat outside the first church door.")]
+        [Tooltip("One cymbal puppet teaches combat outside the first church door.")]
         public bool entranceTutorialEnabled = true;
         public bool EntranceTutorialConfigured => useClockyardEnvironment && entranceTutorialEnabled;
         public EntranceCombatTutorial EntranceTutorial => entranceTutorial;
         EntranceCombatTutorial entranceTutorial;
-        FreeEnemy tutorialLead, tutorialPartner, routeElite, routeBoss;
+        FreeEnemy tutorialLead, routeElite, routeBoss;
 
         // Fixed, separated arrivals in the clear centre of the existing [-6,6] × [-6,12] courtyard.
-        public static readonly Vector3 TutorialLandingA = new Vector3(-1.2f, 0, 6f);
+        public static readonly Vector3 TutorialLandingA = new Vector3(0, 0, 6.6f);
         public static readonly Vector3 TutorialLandingB = new Vector3(1.2f, 0, 7.2f);
 
         void InitializeEntranceTutorial()
         {
-            if (!EntranceTutorialConfigured || tutorialLead == null || tutorialPartner == null) return;
-            entranceTutorial = new EntranceCombatTutorial(this, tutorialLead, tutorialPartner,
+            if (!EntranceTutorialConfigured || tutorialLead == null) return;
+            entranceTutorial = new EntranceCombatTutorial(this, tutorialLead,
                 (id, line, now) => GuidedLessonsActive || (hud != null && hud.ShowTutorialMessage(id, line, now)));
             encounter.Landed += TutorialEnemyLanded;
             encounter.TriggeredEvent += BeginTeachingDropCamera;
@@ -35,8 +35,7 @@ namespace MidnightMusicRoom
             {
                 bool teaching = entranceTutorial.Owns(enemy);
                 PrepareRouteActor(enemy, teaching, teaching ? 12 : RouteEnemyHealth(enemy));
-                slots.Add(ReferenceEquals(enemy, tutorialLead) ? TutorialLandingA :
-                    ReferenceEquals(enemy, tutorialPartner) ? TutorialLandingB : (Vector3?)null);
+                slots.Add(ReferenceEquals(enemy, tutorialLead) ? TutorialLandingA : (Vector3?)null);
             }
             encounter.SetMappedWave(
                 new Bounds(new Vector3(0, 0, 2.1f), new Vector3(4.8f, 2, 1.4f)),
@@ -46,9 +45,9 @@ namespace MidnightMusicRoom
         void TutorialEnemyLanded(FreeEnemy enemy)
         {
             if (entranceTutorial == null || !entranceTutorial.Active || !entranceTutorial.Owns(enemy)) return;
-            // Four safe beats for the first puppet; the partner enters its attack phrase two beats later.
+            // Four safe beats after the single teaching puppet lands.
             enemy.NextAttackBeat = Math.Max(enemy.NextAttackBeat,
-                Clock.CurrentBeat + (entranceTutorial.IsSecond(enemy) ? 6 : 4));
+                Clock.CurrentBeat + 4);
         }
 
         bool IsTeachingEnemy(FreeEnemy enemy) => entranceTutorial != null && entranceTutorial.Active && entranceTutorial.Owns(enemy);

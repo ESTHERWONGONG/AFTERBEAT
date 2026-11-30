@@ -48,6 +48,7 @@ namespace MidnightMusicRoom
         public double TutorialContactAt = -100;
         // Authoritative lesson state is supplied by the controller; presentation never counts inputs.
         public int LessonStage = -1;
+        public int LessonStep = -1;
         public string LessonTitle = "", LessonInstruction = "", LessonKey = "O";
         public int LessonProgress, LessonGoal = 3, LessonDirectionMask;
         public float LessonIntroProgress;

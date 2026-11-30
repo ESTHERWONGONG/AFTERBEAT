@@ -7,7 +7,7 @@ namespace MidnightMusicRoom
     {
         bool TryBeginBossRush(FreeEnemy enemy, int beat)
         {
-            if (!enemy.IsBoss || enemy.PhraseStep != 0 || enemy.PuppetMotion == null ||
+            if (!enemy.IsBoss || enemy.PhraseStep != 0 || BossRecoveryRemaining(enemy)>0 || enemy.PuppetMotion == null ||
                 !enemy.PuppetMotion.NativeRushReady || !HasCombatLineTo(enemy)) return false;
             Vector3 offset = Vector3.ProjectOnPlane(PlayerPosition - enemy.Root.position, Vector3.up);
             if (offset.magnitude > 5.4f) return false;
@@ -40,15 +40,20 @@ namespace MidnightMusicRoom
             {
                 enemy.PuppetMotion.SetRushMotion(0, 0);
                 if (!HasCombatLineTo(enemy)) return true;
-                // A continuous native jog closes space; cooldowns still leave the player a real opening.
+                // Physical recoil still owns movement. Decision recovery blocks chase as well as attacks.
+                if(enemy.PushPending)return false;
+                if(BossRecoveryRemaining(enemy)>0)return true;
+                // Reuse the native jog to approach while independent move cooldowns run.
                 if (enemy.Telegraphing || enemy.Slam.Active || localTime < enemy.StaggerUntil ||
                     localTime < enemy.KnockbackUntil || localTime - enemy.HurtAt < .56f || localTime - enemy.SwingAt < .6f)
                     return false;
                 Vector3 offset = Vector3.ProjectOnPlane(PlayerPosition - enemy.Root.position, Vector3.up);
-                float stop = enemy.PhraseStep == 0 ? 4.2f : enemy.PhraseStep == 1 ? 2.25f : bossSlamStartRange - .3f;
-                if (offset.magnitude <= stop || offset.magnitude > 13) return true;
+                float stop = 1.85f;
+                // The expanded arena can exceed the old 13 m chase cutoff. Keep its existing bounds.
+                if (offset.magnitude <= stop || (offset.magnitude > 13 &&
+                    (!linkedMap || !ClockyardBossHallLayout.FightBounds.Contains(PlayerPosition)))) return true;
                 enemy.Root.rotation = Quaternion.Slerp(enemy.Root.rotation, Quaternion.LookRotation(offset), 1 - Mathf.Exp(-deltaTime * 8));
-                MoveBossOnGround(enemy, offset.normalized, Mathf.Min((BossPhase(enemy)==2?2.65f:2.25f) * deltaTime, offset.magnitude - stop));
+                MoveBossOnGround(enemy, offset.normalized, Mathf.Min(BossApproachSpeed(enemy) * deltaTime, offset.magnitude - stop));
                 enemy.PuppetMotion.SetRushMotion(3, localTime);
                 return true;
             }
@@ -117,9 +122,9 @@ namespace MidnightMusicRoom
                 bool missed = !enemy.RushHitConsumed;
                 if(missed)ResolvePrecisionDodge(enemy, enemy.RushLaunchBeat);
                 CancelBossRush(enemy);
-                enemy.PhraseStep = 1;
+                enemy.PhraseStep = 3;
                 enemy.SwingAt = -100; // A run does not borrow the previous punch's attack recovery clip.
-                enemy.NextAttackBeat = Clock.CurrentBeat + BossRestBeats(enemy);
+                BeginBossRecovery(enemy, true);
                 enemy.StaggerUntil = Math.Max(enemy.StaggerUntil, localTime + (float)musicTrack.Interval(Clock.CurrentBeat));
                 if (missed) { enemy.StrikeFX?.Resolve(PuppetStrikeResult.Air); GameplayEvent?.Invoke("EnemyAttackMissed"); }
                 GameplayEvent?.Invoke(wall ? "BossRushBlocked" : "BossRushFinished");

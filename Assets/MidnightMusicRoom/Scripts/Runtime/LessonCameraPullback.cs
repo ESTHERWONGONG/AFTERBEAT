@@ -70,7 +70,7 @@ namespace MidnightMusicRoom
                 else if(owner.TeachingDropCameraActive)
                 {
                     float p=owner.TeachingDropProgress;
-                    Vector3 landing=(FreeRhythmCombatController.TutorialLandingA+FreeRhythmCombatController.TutorialLandingB)*.5f;
+                    Vector3 landing=FreeRhythmCombatController.TutorialLandingA;
                     Vector3 arriving=landing+Vector3.up*Mathf.Lerp(3.4f,1.65f,Mathf.SmoothStep(0,1,p/.28f));
                     Quaternion arrivingLook=Quaternion.LookRotation(owner.PlayerPosition+Vector3.up*.8f-arriving,Vector3.up);
                     Quaternion eyeLook=Quaternion.LookRotation(landing+Vector3.up*1.1f-eye,Vector3.up);

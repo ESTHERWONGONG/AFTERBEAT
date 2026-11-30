@@ -27,6 +27,7 @@ namespace MidnightMusicRoom.Core
         public bool OnBeat { get; internal set; }
         public bool Perfect { get; internal set; }
         public bool ContactOccurred { get; internal set; }
+        public bool DirectLight { get; internal set; }
         public RhythmAttackVariant Variant { get; internal set; }
         public double PursuitApproachStartSongTime { get; internal set; }
         public double PursuitTakeoffSongTime { get; internal set; }
@@ -68,6 +69,7 @@ namespace MidnightMusicRoom.Core
         int lightPrefix;
         string groundPrefix = "";
         int lastContactBeat;
+        int lastDirectRhythmBeat=-1;
         double now;
 
         public RhythmAttackPlan Active { get; private set; }
@@ -90,6 +92,11 @@ namespace MidnightMusicRoom.Core
         public double HeavyMinimumRecoverySeconds { get; set; }
         public double HeavyNextLightReserveSeconds { get; set; }
         public double MinimumWindupSeconds { get; set; }
+        // Opt-in for responsive boxing. Accuracy stays on the input; physical contact
+        // follows the existing short punch, independently of the next musical beat.
+        public double DirectLightContactSeconds { get; set; }
+        public double DirectLightRecoverySeconds { get; set; } = .24;
+        public double DirectLightBufferSeconds { get; set; } = .08;
         // Generic legacy profiles retain their timing; the current charged Martelo profile opts into zero extra lead.
         public double HeavyMinimumWindupSeconds { get; set; }
         public int HeavyLeadBeats { get; set; } = 1;
@@ -121,6 +128,11 @@ namespace MidnightMusicRoom.Core
             Advance(events);
             if (Active != null && pending != null)
                 return new RhythmAttackRequestResult(RhythmAttackRequestStatus.BufferFull, events);
+            // Do not bank an early mash for a punch half a second later. Retain a small
+            // intentional link buffer at the end of the current native recovery.
+            if(kind==RhythmAttackKind.Light&&DirectLightContactSeconds>0&&Active!=null&&
+                songTime<Active.EndSongTime-DirectLightBufferSeconds-Epsilon)
+                return new RhythmAttackRequestResult(RhythmAttackRequestStatus.BufferFull,events);
 
             Surround(songTime, out int previous, out int next);
             int judgedBeat = previous >= firstBeat && songTime - TimeOf(previous) <= TimeOf(next) - songTime ? previous : next;
@@ -132,6 +144,14 @@ namespace MidnightMusicRoom.Core
                 OnBeat = Math.Abs(error) <= OnBeatWindowSeconds + Epsilon,
                 Perfect = Math.Abs(error) <= PerfectWindowSeconds + Epsilon
             };
+            if(kind==RhythmAttackKind.Light&&DirectLightContactSeconds>0)
+            {
+                request.DirectLight=true;
+                // Multiple physical punches are possible, but a musical beat can only
+                // reward one accepted light input. Rapid mashing cannot farm precision.
+                if(request.OnBeat&&judgedBeat<=lastDirectRhythmBeat)request.OnBeat=request.Perfect=false;
+                if(request.OnBeat)lastDirectRhythmBeat=judgedBeat;
+            }
             if (kind == RhythmAttackKind.Heavy && HeavyCharge != null && !HeavyCharge.TryReserve(request.Id))
                 return new RhythmAttackRequestResult(RhythmAttackRequestStatus.ChargeLocked, events);
             if (Active != null)
@@ -175,7 +195,7 @@ namespace MidnightMusicRoom.Core
             Active = pending = null;
             HeavyCharge?.Reset();
             lightPrefix = 0; groundPrefix = "";
-            lastContactBeat = -1;
+            lastContactBeat = lastDirectRhythmBeat = -1;
             nextId = 0;
             now = songTime;
         }
@@ -238,6 +258,14 @@ namespace MidnightMusicRoom.Core
             if (lightCandidate <= lastContactBeat) lightCandidate = checked(lastContactBeat + 1);
             plan.StartSongTime = start;
             if(string.IsNullOrEmpty(plan.Phrase)) plan.Phrase = plan.SequenceStep == 3 ? (plan.Kind == RhythmAttackKind.Heavy ? "OOP" : "OOO") : plan.SequenceStep == 2 ? "OO" : plan.Kind == RhythmAttackKind.Heavy ? "P" : "O";
+            if(plan.DirectLight)
+            {
+                plan.ContactBeat=plan.InputBeat;
+                plan.ContactSongTime=start+DirectLightContactSeconds;
+                plan.EndSongTime=plan.ContactSongTime+DirectLightRecoverySeconds;
+                Active=plan;events.Add(new RhythmAttackEvent(RhythmAttackEventKind.Started,plan,start));
+                return;
+            }
             plan.ContactBeat = ReferenceBeatDurations
                 ? checked(Math.Max(Math.Max(firstBeat, previous), plan.InputBeat) + (plan.Kind == RhythmAttackKind.Heavy ? 2 : 1))
                 : checked(lightCandidate + (plan.Kind == RhythmAttackKind.Heavy ? HeavyLeadBeats : 0));
@@ -332,7 +360,9 @@ namespace MidnightMusicRoom.Core
 
         void ValidateSettings()
         {
-            if (!Finite(LateContactGraceSeconds) || LateContactGraceSeconds < 0 ||
+            if (!Finite(DirectLightContactSeconds)||DirectLightContactSeconds<0||!Finite(DirectLightRecoverySeconds)||DirectLightRecoverySeconds<=0||
+                !Finite(DirectLightBufferSeconds)||DirectLightBufferSeconds<0||DirectLightBufferSeconds>DirectLightRecoverySeconds||
+                !Finite(LateContactGraceSeconds) || LateContactGraceSeconds < 0 ||
                 !Finite(OnBeatWindowSeconds) || OnBeatWindowSeconds <= 0 ||
                 !Finite(PerfectWindowSeconds) || PerfectWindowSeconds <= 0 || PerfectWindowSeconds > OnBeatWindowSeconds ||
                 !Finite(RecoveryBeats) || RecoveryBeats <= 0 || !Finite(HeavyRecoveryBeats) || HeavyRecoveryBeats <= 0 || !Finite(HeavyMinimumRecoverySeconds) || HeavyMinimumRecoverySeconds < 0 || !Finite(HeavyNextLightReserveSeconds) || HeavyNextLightReserveSeconds < 0 || (HeavyNextLightReserveSeconds > 0 && HeavyMinimumRecoverySeconds <= 0) || !Finite(MinimumWindupSeconds) || MinimumWindupSeconds < 0 || !Finite(HeavyMinimumWindupSeconds) || HeavyMinimumWindupSeconds < 0 || HeavyLeadBeats < 0)

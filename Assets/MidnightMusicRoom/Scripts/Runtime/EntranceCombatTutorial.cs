@@ -8,7 +8,7 @@ namespace MidnightMusicRoom
     public sealed class EntranceCombatTutorial
     {
         readonly FreeRhythmCombatController game;
-        readonly Enemy first, second;
+        readonly Enemy first;
         readonly Func<string, string, double, bool> showMessage;
         bool introShown;
         public const float ThreeCells = 3.6f;
@@ -20,14 +20,13 @@ namespace MidnightMusicRoom
             game.Section == FreeRhythmCombatController.ClockyardSection.EntranceBattle &&
             game.Rules != null && !game.Rules.Dead && !game.Rules.Won;
 
-        public EntranceCombatTutorial(FreeRhythmCombatController game, Enemy first, Enemy second,
+        public EntranceCombatTutorial(FreeRhythmCombatController game, Enemy first,
                                      Func<string, string, double, bool> showMessage)
         {
-            this.game = game; this.first = first; this.second = second; this.showMessage = showMessage;
+            this.game = game; this.first = first; this.showMessage = showMessage;
         }
 
-        public bool Owns(Enemy enemy) => enemy != null && (ReferenceEquals(enemy, first) || ReferenceEquals(enemy, second));
-        public bool IsSecond(Enemy enemy) => ReferenceEquals(enemy, second);
+        public bool Owns(Enemy enemy) => enemy != null && ReferenceEquals(enemy, first);
 
         public void Reset()
         {
@@ -45,7 +44,7 @@ namespace MidnightMusicRoom
             if (!Active) { ClearFeedback(); return; }
             if (game.Paused || game.Clock == null) return;
             double now = game.Clock.AudioElapsed;
-            bool reachable = IsWithinWalkableApproach(first) || IsWithinWalkableApproach(second);
+            bool reachable = IsWithinWalkableApproach(first);
             // Preserve the killing blow's response briefly even though its target is now dead.
             EnemyNear = reachable || ContactAt > -50 && now >= ContactAt && now - ContactAt < .38;
             if (!introShown && reachable && showMessage != null)

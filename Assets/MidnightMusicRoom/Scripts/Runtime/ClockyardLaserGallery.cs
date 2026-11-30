@@ -90,7 +90,7 @@ namespace MidnightMusicRoom
                 return;
             }
             InZone=true;var clock=game.Clock;double song=clock.AudioElapsed;SampledSongTime=song;
-            bool unlocked=game.FirstDoorCheckpointUnlocked&&game.RunDefeatedCount>=2&&game.OnboardingAbilitiesUnlocked;
+            bool unlocked=game.FirstDoorCheckpointUnlocked&&game.RunDefeatedCount>=game.TutorialEnemyCount&&game.OnboardingAbilitiesUnlocked;
             Vector3 viewForward=Vector3.ProjectOnPlane(game.ActiveCamera.transform.forward,Vector3.up).normalized;
             if(!Armed&&unlocked&&game.CameraRig.LaserViewReady&&Vector3.Dot(viewForward,Vector3.forward)>.65f&&clock.CurrentBeat>=0)
                 timeline.BeginAfterCamera(clock.CurrentBeat);

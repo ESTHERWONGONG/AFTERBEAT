@@ -5,142 +5,90 @@ using UnityEngine.UI;
 
 namespace MidnightMusicRoom
 {
-    /// <summary>One passive lesson card and a DSP-driven practice lane; never owns input or grading.</summary>
+    /// <summary>One contextual reminder. Five visible steps, never five simultaneous instructions.</summary>
     public sealed class OnboardingLessonPresentation : MonoBehaviour
     {
-        RectTransform host, panel;
+        RectTransform host,panel;
         CanvasGroup visibility;
-        TextMeshProUGUI title, instruction, progress, key;
+        TextMeshProUGUI title,instruction,key,steps;
         readonly TextMeshProUGUI[] directionKeys=new TextMeshProUGUI[4];
         LessonScoreGraphic score;
         LessonSuccessGraphic dissolve;
         LessonCurtainGraphic curtain;
         int shownStage=-1;
-        double enteredAt=-100, transitionAt=-100, lastTime=-100;
-        int shownGoal=3;
-        public int DisplayedStage => shownStage;
-        public bool IsShowing => panel && panel.gameObject.activeInHierarchy && visibility.alpha>.01f;
-        public RectTransform Panel => panel;
-
+        double enteredAt=-100,transitionAt=-100,lastTime=-100;
+        public int DisplayedStage=>shownStage;
+        public bool IsShowing=>panel&&panel.gameObject.activeInHierarchy&&visibility.alpha>.01f;
+        public RectTransform Panel=>panel;
         public static OnboardingLessonPresentation Create(RectTransform parent,TMP_FontAsset body,TMP_FontAsset headings)
         {
-            var romanBody=Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-Regular SDF");
-            var romanTitle=Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-SemiBold SDF");
-            if(romanBody)body=romanBody;
-            if(romanTitle)headings=romanTitle;
+            var regular=Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-Regular SDF");
+            var bold=Resources.Load<TMP_FontAsset>("MidnightHUD/Typography/Cinzel-SemiBold SDF");
+            if(regular)body=regular;if(bold)headings=bold;
             var go=new GameObject("EntranceLessonPresentation",typeof(RectTransform));
-            var result=go.AddComponent<OnboardingLessonPresentation>();
-            result.host=(RectTransform)go.transform;result.host.SetParent(parent,false);Stretch(result.host);
-            var veil=Child(result.host,"OpeningCurtain",Vector2.zero,Vector2.one);
-            result.curtain=veil.gameObject.AddComponent<LessonCurtainGraphic>();result.curtain.raycastTarget=false;
-            result.panel=Child(result.host,"LessonCard",new Vector2(1,.69f),new Vector2(1,.69f));
-            result.panel.pivot=new Vector2(1,.5f);result.panel.sizeDelta=new Vector2(533.3333f,216.6667f);
-            result.visibility=result.panel.gameObject.AddComponent<CanvasGroup>();
-            result.visibility.blocksRaycasts=result.visibility.interactable=false;
-            var frame=Child(result.panel,"SingleBlackGlass",Vector2.zero,Vector2.one).gameObject.AddComponent<RightSideMessageFrame>();
-            frame.raycastTarget=false;frame.SetDialogue(true,false);
-            result.title=Label(result.panel,"LessonTitle",new Vector2(.13f,.76f),new Vector2(.95f,.92f),headings,22);
-            result.title.color=new Color(.77f,.66f,.47f,1);result.title.characterSpacing=1.8f;
-            result.instruction=Label(result.panel,"LessonInstruction",new Vector2(.05f,.43f),new Vector2(.95f,.73f),body,23);
-            result.instruction.textWrappingMode=TextWrappingModes.Normal;result.instruction.maxVisibleLines=2;result.instruction.lineSpacing=0;
-            result.instruction.color=new Color(.93f,.91f,.86f,1);result.instruction.characterSpacing=.2f;
-            result.key=Label(result.panel,"InputKey",new Vector2(.0635f,.125f),new Vector2(.1535f,.385f),headings,35);
-            result.key.alignment=TextAlignmentOptions.Center;result.key.color=new Color(.93f,.91f,.86f,1);
-            result.progress=Label(result.panel,"Progress",new Vector2(.79f,.125f),new Vector2(.95f,.385f),headings,25);
-            result.progress.alignment=TextAlignmentOptions.MidlineRight;result.progress.color=new Color(.77f,.66f,.47f,1);
-            var lane=Child(result.panel,"PracticeScore",new Vector2(.05f,.125f),new Vector2(.95f,.385f));
-            result.score=lane.gameObject.AddComponent<LessonScoreGraphic>();result.score.raycastTarget=false;
-            var keyFace=headings;
-            string[] captions={"W","A","S","D"};
+            var r=go.AddComponent<OnboardingLessonPresentation>();r.host=(RectTransform)go.transform;r.host.SetParent(parent,false);Stretch(r.host);
+            r.curtain=Child(r.host,"OpeningCurtain",Vector2.zero,Vector2.one).gameObject.AddComponent<LessonCurtainGraphic>();r.curtain.raycastTarget=false;
+            r.panel=Child(r.host,"LessonCard",new Vector2(1,.70f),new Vector2(1,.70f));
+            r.panel.pivot=new Vector2(1,.5f);r.panel.sizeDelta=new Vector2(320,158);
+            r.visibility=r.panel.gameObject.AddComponent<CanvasGroup>();r.visibility.blocksRaycasts=r.visibility.interactable=false;
+            var shade=Child(r.panel,"QuietBacking",Vector2.zero,Vector2.one).gameObject.AddComponent<UnityEngine.UI.Image>();
+            shade.color=new Color(.018f,.024f,.032f,.86f);shade.raycastTarget=false;
+            var border=Child(r.panel,"BrassUnderline",new Vector2(.08f,.07f),new Vector2(.92f,.075f)).gameObject.AddComponent<UnityEngine.UI.Image>();
+            border.color=new Color(.65f,.51f,.30f,.65f);border.raycastTarget=false;
+            r.steps=Label(r.panel,"FiveStepProgress",new Vector2(.08f,.81f),new Vector2(.92f,.96f),body,12);
+            r.steps.alignment=TextAlignmentOptions.Center;r.steps.characterSpacing=9;
+            r.title=Label(r.panel,"LessonTitle",new Vector2(.06f,.62f),new Vector2(.94f,.82f),headings,19);r.title.alignment=TextAlignmentOptions.Center;
+            r.key=Label(r.panel,"InputKey",new Vector2(.05f,.29f),new Vector2(.95f,.60f),headings,27);r.key.alignment=TextAlignmentOptions.Center;
+            r.instruction=Label(r.panel,"LessonInstruction",new Vector2(.055f,.10f),new Vector2(.945f,.28f),body,15);r.instruction.alignment=TextAlignmentOptions.Center;
+            var lane=Child(r.panel,"PracticeScore",new Vector2(.05f,.31f),new Vector2(.95f,.55f));r.score=lane.gameObject.AddComponent<LessonScoreGraphic>();r.score.raycastTarget=false;
+            string[] keys={"W","A","S","D"};
             for(int i=0;i<4;i++)
             {
-                float x=.05f+.90f*(.065f+i*.17f);
-                result.directionKeys[i]=Label(result.panel,"DirectionKey_"+captions[i],
-                    new Vector2(x-.045f,.125f),new Vector2(x+.045f,.385f),keyFace,35);
-                result.directionKeys[i].alignment=TextAlignmentOptions.Center;
-                result.directionKeys[i].text=captions[i];
-                result.directionKeys[i].enableAutoSizing=true;
+                float x=.05f+.9f*(.20f+i*.20f);
+                r.directionKeys[i]=Label(r.panel,"DirectionKey_"+keys[i],new Vector2(x-.043f,.31f),new Vector2(x+.043f,.55f),headings,23);
+                r.directionKeys[i].alignment=TextAlignmentOptions.Center;r.directionKeys[i].text=keys[i];
             }
-            // The key label stays above the key outline. Neither intercepts a pointer or a key.
-            result.key.transform.SetAsLastSibling();result.progress.transform.SetAsLastSibling();
-            result.dissolve=Child(result.panel,"SuccessGoldRelease",Vector2.zero,Vector2.one).gameObject.AddComponent<LessonSuccessGraphic>();
-            result.dissolve.raycastTarget=false;
-            result.Reset();return result;
+            r.key.transform.SetAsLastSibling();
+            r.dissolve=Child(r.panel,"SuccessGoldRelease",Vector2.zero,Vector2.one).gameObject.AddComponent<LessonSuccessGraphic>();r.dissolve.raycastTarget=false;
+            r.Reset();return r;
         }
-
         public void Reset()
+        {shownStage=-1;enteredAt=transitionAt=lastTime=-100;if(panel)panel.gameObject.SetActive(false);if(curtain)curtain.gameObject.SetActive(false);}
+        public void Render(FreeCombatHudSnapshot v)
         {
-            shownStage=-1;enteredAt=transitionAt=lastTime=-100;
-            if(panel)panel.gameObject.SetActive(false);
-            if(curtain)curtain.gameObject.SetActive(false);
-        }
-
-        public void Render(FreeCombatHudSnapshot value)
-        {
-            if(value==null)return;
-            double now=value.SongTime;
-            if(double.IsNaN(now)||double.IsInfinity(now))return;
-            if(now<lastTime-.001 || value.Mode=="Ready")Reset();
-            lastTime=now;
-            bool visible=value.Mode=="Running"||value.Mode=="CountIn";
-            // Intro curtains and the lesson card are mutually exclusive: never stack two veils.
-            curtain.gameObject.SetActive(visible&&value.LessonStage==0);
-            if(curtain.gameObject.activeSelf)curtain.SetProgress(value.LessonIntroProgress);
+            if(v==null||double.IsNaN(v.SongTime)||double.IsInfinity(v.SongTime))return;
+            double now=v.SongTime;if(now<lastTime-.001||v.Mode=="Ready")Reset();lastTime=now;
+            bool visible=v.Mode=="Running"||v.Mode=="CountIn";
+            curtain.gameObject.SetActive(visible&&v.LessonStage==0);if(curtain.gameObject.activeSelf)curtain.SetProgress(v.LessonIntroProgress);
             if(!visible){panel.gameObject.SetActive(false);return;}
-            int incoming=value.LessonStage;
-            bool rhythmComplete=incoming==2&&shownStage==2&&value.LessonProgress>=Mathf.Max(1,value.LessonGoal)&&value.LessonSucceededAt>=0;
-            if(rhythmComplete)
-            {
-                transitionAt=value.LessonSucceededAt;
-                progress.text=shownGoal+" / "+shownGoal;
-            }
-            else if(incoming!=shownStage && shownStage>=1 && shownStage<=3 && value.LessonSucceededAt>=0 &&
-               now>=value.LessonSucceededAt && now-value.LessonSucceededAt<.45)
-            {
-                transitionAt=value.LessonSucceededAt;
-                progress.text=shownGoal+" / "+shownGoal;
-            }
-            else if(incoming!=shownStage)
-            {
-                shownStage=incoming;enteredAt=now;transitionAt=-100;
-            }
-            bool showing=shownStage>=1&&shownStage<=3;
-            panel.gameObject.SetActive(showing);
-            if(!showing)return;
-            // 1600 x 900 reference canvas: 533 1/3 x 216 2/3 becomes 640 x 260 at 1920.
-            float width=Mathf.Clamp(host.rect.width/3f,400,533.3333f);
-            panel.sizeDelta=new Vector2(width,width*(260f/640f));
-            panel.anchoredPosition=new Vector2(-Mathf.Clamp(host.rect.width*.02f,18,32),0);
+            int incoming=v.LessonStep;
+            if(incoming!=shownStage && shownStage>=1 && shownStage<=5 && incoming>shownStage && v.LessonSucceededAt>=0 && now-v.LessonSucceededAt<.45)
+                transitionAt=v.LessonSucceededAt;
+            else if(incoming!=shownStage){shownStage=incoming;enteredAt=now;transitionAt=-100;}
+            bool showing=shownStage>=1&&shownStage<=5;panel.gameObject.SetActive(showing);if(!showing)return;
+            float width=Mathf.Min(320,host.rect.width*.28f);panel.sizeDelta=new Vector2(width,158);
+            panel.anchoredPosition=new Vector2(-Mathf.Max(24,host.rect.width*.025f),0);
             float outgoing=transitionAt>=0?Mathf.Clamp01((float)((now-transitionAt)/.45)):0;
-            double cardAt=shownStage==2?Math.Max(enteredAt,LessonPresentationTiming.PracticeCardAt(value)):enteredAt;
-            visibility.alpha=transitionAt>=0?1-Mathf.SmoothStep(0,1,outgoing):Mathf.SmoothStep(0,1,(float)((now-cardAt)/.18));
-            panel.localScale=new Vector3(1-.07f*Mathf.SmoothStep(0,1,outgoing),1-.02f*outgoing,1);
-            dissolve.SetPhase(transitionAt>=0?outgoing:-1);
-            if(transitionAt>=0)return;
-            bool movement=shownStage==0||shownStage==1;
-            title.text=(movement?"Move":value.LessonTitle??string.Empty).ToUpperInvariant();
-            instruction.text=(shownStage==0?"Move with W A S D.\nFeel the rhythm of the courtyard.":value.LessonInstruction??string.Empty).ToUpperInvariant();
-            shownGoal=movement?4:Mathf.Max(1,value.LessonGoal);
-            progress.text=Mathf.Clamp(value.LessonProgress,0,shownGoal)+" / "+shownGoal;
-            key.text=movement?"":string.IsNullOrEmpty(value.LessonKey)?"O":value.LessonKey.ToUpperInvariant();
-            for(int i=0;i<4;i++)
-            {
-                directionKeys[i].gameObject.SetActive(movement);
-                bool done=(value.LessonDirectionMask&(1<<i))!=0;
-                directionKeys[i].color=done?new Color(.96f,.94f,.88f):new Color(.68f,.64f,.56f,.85f);
-            }
-            score.SetState(value,movement?1:shownStage);
+            visibility.alpha=transitionAt>=0?1-Mathf.SmoothStep(0,1,outgoing):Mathf.SmoothStep(0,1,(float)((now-enteredAt)/.18));
+            panel.localScale=Vector3.one;dissolve.SetPhase(transitionAt>=0?outgoing:-1);if(transitionAt>=0)return;
+            steps.text="";for(int i=1;i<=5;i++)steps.text+=(i<shownStage?"<color=#C9AA73>◆</color>":i==shownStage?"<color=#FFF0C6>◆</color>":"<color=#77684E>◇</color>")+(i<5?" ":"");
+            title.text=(v.LessonTitle??"").ToUpperInvariant();instruction.text=v.LessonInstruction??"";
+            bool movement=shownStage==1;key.text=movement?"":v.LessonKey;
+            for(int i=0;i<4;i++){directionKeys[i].gameObject.SetActive(movement);directionKeys[i].color=(v.LessonDirectionMask&(1<<i))!=0?new Color(1,.93f,.72f):new Color(.65f,.60f,.50f);}
+            // Timing practice reuses the existing beat lane; other attack cards need only the key.
+            score.gameObject.SetActive(movement||v.LessonShowTiming);
+            key.rectTransform.anchorMin=v.LessonShowTiming?new Vector2(.05f,.31f):new Vector2(.05f,.29f);
+            key.rectTransform.anchorMax=v.LessonShowTiming?new Vector2(.17f,.55f):new Vector2(.95f,.60f);
+            score.SetState(v,movement?1:shownStage);
         }
-
         static RectTransform Child(RectTransform parent,string name,Vector2 a,Vector2 b)
         {var r=(RectTransform)new GameObject(name,typeof(RectTransform),typeof(CanvasRenderer)).transform;r.SetParent(parent,false);r.anchorMin=a;r.anchorMax=b;r.offsetMin=r.offsetMax=Vector2.zero;return r;}
         static void Stretch(RectTransform r){r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;}
-        static TextMeshProUGUI Label(RectTransform parent,string name,Vector2 a,Vector2 b,TMP_FontAsset face,float size)
+        static TextMeshProUGUI Label(RectTransform parent,string name,Vector2 a,Vector2 b,TMP_FontAsset font,float size)
         {
-            var t=Child(parent,name,a,b).gameObject.AddComponent<TextMeshProUGUI>();if(face)t.font=face;
-            t.fontSize=size;t.fontSizeMin=size*.75f;t.fontSizeMax=size;t.enableAutoSizing=true;
-            t.alignment=TextAlignmentOptions.MidlineLeft;t.textWrappingMode=TextWrappingModes.NoWrap;
-            t.overflowMode=TextOverflowModes.Ellipsis;t.raycastTarget=false;return t;
+            var t=Child(parent,name,a,b).gameObject.AddComponent<TextMeshProUGUI>();if(font)t.font=font;
+            t.fontSize=size;t.fontSizeMin=size*.85f;t.fontSizeMax=size;t.enableAutoSizing=true;t.color=new Color(.94f,.89f,.76f);
+            t.textWrappingMode=TextWrappingModes.NoWrap;t.overflowMode=TextOverflowModes.Ellipsis;t.raycastTarget=false;return t;
         }
     }
 
@@ -205,7 +153,7 @@ namespace MidnightMusicRoom
                 {
                     bool earned=(data.LessonDirectionMask&(1<<i))!=0;
                     var c=LessonGoldMesh.Alpha(earned?pale:gold,earned?1:.58f);
-                    Vector2 a=P(.065f+i*.17f,.50f);float s=Mathf.Min(h*.38f,23f);
+                    Vector2 a=P(.20f+i*.20f,.50f);float s=Mathf.Min(h*.38f,23f);
                     LessonGoldMesh.Line(v,a+new Vector2(-s,-s),a+new Vector2(s,-s),1.2f,c);
                     LessonGoldMesh.Line(v,a+new Vector2(s,-s),a+new Vector2(s,s),1.2f,c);
                     LessonGoldMesh.Line(v,a+new Vector2(s,s),a+new Vector2(-s,s),1.2f,c);

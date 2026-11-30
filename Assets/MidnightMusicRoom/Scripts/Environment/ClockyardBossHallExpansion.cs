@@ -24,7 +24,7 @@ namespace MidnightMusicRoom
         Transform Group(string name,Transform parent){var g=new GameObject(name).transform;g.SetParent(parent,false);return g;}
         void Construct()
         {
-            stone=Stone("Floor",new Color(.60f,.62f,.65f),.48f);wall=Stone("Wall",new Color(.56f,.58f,.61f),.48f);trim=Stone("Trim",new Color(.47f,.49f,.52f),.38f);
+            stone=Mat("Clockyard/BossFloorV54/CYBoss_FloorStone");wall=Stone("Wall",new Color(.56f,.58f,.61f),.48f);trim=Stone("Trim",new Color(.47f,.49f,.52f),.38f);
             iron=Mat(Detail+"Materials/CYDetail_Iron");bronze=Mat(Detail+"Materials/CYDetail_Bronze");coffin=Mat(New+"Materials/CYBoss_Sarcophagus");
             linen=Mat("Clockyard/FabricDetailV35/Materials/CYFabric_Linen_V35");
             wax=Tint("BossIvoryWax",new Color(.66f,.57f,.41f),false);flame=Tint("BossCandleEmission",new Color(1,.54f,.16f),true);
@@ -32,10 +32,12 @@ namespace MidnightMusicRoom
             BuildFloorAndWalls();BuildArcades();BuildOfferings();BuildAltar();BuildOverhead();MoveFormerEastWallProps();
             ClockyardBossChainBells.Attach(upper);
             ClockyardBossMadonna.ReplaceAltar(dressing);
-            ClockyardBossPillarArches.Replace(dressing, upper);
+            if (!ClockyardBossKitV53.Build(transform, dressing, upper))
+                ClockyardBossPillarArches.Replace(dressing, upper);
             ClockyardBossExitArch.Attach(gameObject);
             Initialized=true;
             ClockyardBossHallLighting.Attach(gameObject);
+            ClockyardBossKitV53.FinishLighting(transform);
         }
         void MoveFormerEastWallProps()
         {

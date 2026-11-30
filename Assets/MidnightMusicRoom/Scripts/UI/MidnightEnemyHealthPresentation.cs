@@ -6,7 +6,7 @@ namespace MidnightMusicRoom
     /// Passive enemy-health skin. Reads combat state only; it never writes HP, transforms,
     /// encounter stages or AI. Its four bars are built once, then projected after the camera.
     /// </summary>
-    [DefaultExecutionOrder(10000)]
+    [DefaultExecutionOrder(30000)]
     public sealed class MidnightEnemyHealthPresentation : MonoBehaviour
     {
         const int Capacity = 4;
@@ -118,6 +118,7 @@ namespace MidnightMusicRoom
         // Projection follows the camera's LateUpdate, so lateral camera smoothing does not
         // leave a one-frame screen-space trail behind the enemy's head.
         void LateUpdate() { Render(); }
+        void OnEnable() { Canvas.willRenderCanvases += Render; }
 
         public void Render()
         {
@@ -149,8 +150,12 @@ namespace MidnightMusicRoom
                     viewport.x <= 0 || viewport.x >= 1 || viewport.y <= 0 || viewport.y >= 1 ||
                     Physics.Linecast(camera.transform.position, world, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 { slot.Root.gameObject.SetActive(false); continue; }
+                // Map the final camera viewport into the actual overlay canvas, not a stale Screen size.
                 Vector3 screen = camera.WorldToScreenPoint(world);
-                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, new Vector2(screen.x, screen.y), uiCamera, out Vector2 local))
+                Vector2 local;
+                if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                    local = new Vector2(parentRect.rect.xMin + viewport.x * parentRect.rect.width, parentRect.rect.yMin + viewport.y * parentRect.rect.height);
+                else if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parentRect, new Vector2(screen.x, screen.y), uiCamera, out local))
                 { slot.Root.gameObject.SetActive(false); continue; }
                 Rect bounds = parentRect.rect;
                 Vector2 half = BarSize * (.5f*slot.Root.localScale.x);
@@ -188,7 +193,7 @@ namespace MidnightMusicRoom
             }
         }
 
-        void OnDisable() { HideAll(); RestoreLegacyPips(); }
+        void OnDisable() { Canvas.willRenderCanvases -= Render; HideAll(); RestoreLegacyPips(); }
         void OnDestroy() { RestoreLegacyPips(); }
 
         static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)

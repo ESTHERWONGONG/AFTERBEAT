@@ -11,6 +11,7 @@ namespace MidnightMusicRoom
         public bool guidedLessonsEnabled = true;
         [Min(4)] public float lessonIntroBeats = 6;
         [Min(4)] public float teachingDropCameraBeats = 12;
+        // Keep the established route contracts: 0 intro, 1 movement, 3 combat, 4 complete.
         public int GuidedLessonStage { get; private set; }
         public int LessonDirectionMask => lessonDirectionMask;
         public int LessonTimingStreak => lessonStreak;
@@ -23,11 +24,13 @@ namespace MidnightMusicRoom
         public float TeachingDropProgress => teachingDropAt < 0 ? 1 : Mathf.Clamp01((float)((Clock.AudioElapsed - teachingDropAt) / (musicTrack.Interval(Clock.CurrentBeat) * teachingDropCameraBeats)));
         public bool TeachingDropCameraActive => HasStarted && teachingDropAt >= 0 && TeachingDropProgress < 1;
         public bool TutorialCameraActive => HasStarted && GuidedLessonsActive && (GuidedLessonStage == 0 || TeachingDropCameraActive);
-        int lessonDirectionMask, lessonStreak, lessonLastAttemptBeat;
-        bool lessonComboLearned; int lessonHeavyHitBaseline;
-        public bool LessonComboLearned => lessonComboLearned;
+        int lessonDirectionMask, lessonStreak, lessonCombatStep;
+        public bool LessonComboLearned => lessonCombatStep >= 3;
+        public int TutorialStep => GuidedLessonStage == 1 ? 1 : GuidedLessonStage == 3 ? lessonCombatStep + 2 : GuidedLessonStage >= 4 ? 6 : 0;
+        public bool CarpetMovementRestricted => HasStarted && GuidedLessonsActive && GuidedLessonStage <= 1;
+        public Bounds MovementLessonBounds { get; private set; }
         readonly float[] lessonTravel = new float[4];
-        double lessonEnteredAt, lessonSucceededAt = -100, lessonInputAt = -100;
+        double lessonEnteredAt, lessonSucceededAt = -100, lessonInputAt = -100, lessonAdvanceAt = -100;
         bool lessonInputOnBeat;
         LessonCameraPullback lessonCamera;
 
@@ -35,34 +38,24 @@ namespace MidnightMusicRoom
         {
             teachingDropAt = -100; teachingDropShown = false; lessonAttackIds.Clear();
             GuidedLessonStage = GuidedLessonsActive ? 0 : 4;
-            lessonDirectionMask = lessonStreak = 0; lessonComboLearned=false;lessonHeavyHitBaseline=0; lessonLastAttemptBeat = int.MinValue;
+            lessonDirectionMask = lessonStreak = lessonCombatStep = 0;
             Array.Clear(lessonTravel, 0, lessonTravel.Length);
-            lessonEnteredAt = 0; lessonSucceededAt = lessonInputAt = -100; lessonInputOnBeat = false;
+            lessonEnteredAt = 0; lessonAdvanceAt = lessonSucceededAt = lessonInputAt = -100; lessonInputOnBeat = false;
+            // Conservative fallback lies entirely on the opening runner; replace with its real bounds when loaded.
+            MovementLessonBounds = new Bounds(new Vector3(0,0,-7.2f),new Vector3(2.2f,4,14.4f));
             if (lessonCamera == null) lessonCamera = CameraRig.gameObject.AddComponent<LessonCameraPullback>();
             lessonCamera.Bind(this, girlVisual, girlRenderers);
+            DoorInteractionPresentation.Attach(this,hud);
         }
 
         void TickGuidedLessons(Keyboard keyboard)
         {
             if (!HasStarted || !GuidedLessonsActive || Paused) return;
             if (GuidedLessonStage == 0 && LessonIntroProgress >= 1) EnterLesson(1);
-            if (GuidedLessonStage == 2)
+            if (GuidedLessonStage == 3 && lessonAdvanceAt >= 0 && Clock.AudioElapsed >= lessonAdvanceAt && ActiveAttack == null && !Attacks.HasBuffered && !BeatHitPending)
             {
-                if (lessonStreak >= 3 && Clock.AudioElapsed - lessonSucceededAt >= .5 && ActiveAttack == null && !Attacks.HasBuffered)
-                {
-                    EnterLesson(3);
-                    // Crossing the small trigger during the movement exercise must not strand the wave.
-                    if (PlayerPosition.z > 2.8f) encounter?.TryStartMappedWave(CrossGuardMotionClock.FromClock(Clock, localTime));
-                }
-                // Input comes through the normal O route while movement and music continue.
-            }
-            if (GuidedLessonStage == 3)
-            {
-                if(referenceGroundCombat&&!lessonComboLearned&&FinisherCount>0)
-                {lessonComboLearned=true;lessonHeavyHitBaseline=PoweredHeavyHitCount;GameplayEvent?.Invoke("LessonFinisherLearned");}
-                bool learned=referenceGroundCombat?lessonComboLearned&&PoweredHeavyHitCount>lessonHeavyHitBaseline:PoweredHeavyHitCount>0;
-                // A fully cleared teaching wave must not strand a successful player at a locked door.
-                if(learned||(tutorialLead!=null&&tutorialPartner!=null&&!tutorialLead.IsAlive&&!tutorialPartner.IsAlive))EnterLesson(4);
+                lessonCombatStep++; lessonAdvanceAt = -100; lessonEnteredAt = Clock.AudioElapsed;
+                GameplayEvent?.Invoke("TutorialAttackStep");
             }
         }
 
@@ -76,91 +69,104 @@ namespace MidnightMusicRoom
 
         void EnterLesson(int stage)
         {
-            if (stage != 3) lessonSucceededAt = Clock.AudioElapsed;
-            lessonEnteredAt = Clock.AudioElapsed;
+            lessonSucceededAt = Clock.AudioElapsed; lessonEnteredAt = Clock.AudioElapsed;
             GuidedLessonStage = stage;
-            if (stage == 2) ClearGrooveIntent();
-            GameplayEvent?.Invoke(stage == 1 ? "LessonMovement" : stage == 2 ? "LessonRhythm" : stage == 3 ? "LessonCombat" : "LessonComplete");
+            if (stage == 3)
+            {
+                lessonCombatStep = 0; lessonAdvanceAt = -100; ClearGrooveIntent();
+                if (PlayerPosition.z > 2.8f) encounter?.TryStartMappedWave(CrossGuardMotionClock.FromClock(Clock,localTime));
+            }
+            GameplayEvent?.Invoke(stage == 1 ? "LessonMovement" : stage == 3 ? "LessonCombat" : "LessonComplete");
         }
 
         void ObserveLessonMovement(Vector2 input, Vector3 before)
         {
             if (!GuidedLessonsActive || GuidedLessonStage != 1) return;
             Vector3 delta = PlayerPosition - before; delta.y = 0;
-            Quaternion yaw = Quaternion.Euler(0, cameraYaw, 0);
-            float forward = Vector3.Dot(delta, yaw * Vector3.forward);
-            float right = Vector3.Dot(delta, yaw * Vector3.right);
-            if (input.y > .1f) lessonTravel[0] += Mathf.Max(0, forward);
-            if (input.x < -.1f) lessonTravel[1] += Mathf.Max(0, -right);
-            if (input.y < -.1f) lessonTravel[2] += Mathf.Max(0, -forward);
-            if (input.x > .1f) lessonTravel[3] += Mathf.Max(0, right);
+            Vector3 forward = CameraSpaceDirection(Vector2.up), right = CameraSpaceDirection(Vector2.right);
+            if (input.y > .1f) lessonTravel[0] += Mathf.Max(0,Vector3.Dot(delta,forward));
+            if (input.x < -.1f) lessonTravel[1] += Mathf.Max(0,-Vector3.Dot(delta,right));
+            if (input.y < -.1f) lessonTravel[2] += Mathf.Max(0,-Vector3.Dot(delta,forward));
+            if (input.x > .1f) lessonTravel[3] += Mathf.Max(0,Vector3.Dot(delta,right));
             for (int i = 0; i < 4; i++) if (lessonTravel[i] >= .45f) lessonDirectionMask |= 1 << i;
-            if (lessonDirectionMask == 15) EnterLesson(2);
+            if (lessonDirectionMask == 15) EnterLesson(3);
+        }
+
+        Vector3 ClampLessonTravel(Vector3 travel)
+        {
+            if (!CarpetMovementRestricted) return travel;
+            // Use the actual visible runner closest to the original spawn. No extra collider remains after the lesson.
+            var art = GameObject.Find("Clockyard_FreeCombat_Art/01_StaticArchitecture");
+            if (art)
+                foreach (Transform child in art.transform)
+                    if (child.name == "Tripo_WovenRunner" && child.position.z < 0)
+                    {
+                        var renderers = child.GetComponentsInChildren<Renderer>(true);
+                        if (renderers.Length > 0)
+                        {
+                            Bounds b = renderers[0].bounds;
+                            for (int i=1;i<renderers.Length;i++) b.Encapsulate(renderers[i].bounds);
+                            if (b.size.x > 1 && b.size.z > 2) MovementLessonBounds = b;
+                        }
+                        break;
+                    }
+            float inset = body.radius + body.skinWidth + .03f;
+            var bnd = MovementLessonBounds; var next = PlayerPosition + travel;
+            next.x = Mathf.Clamp(next.x,bnd.min.x+inset,bnd.max.x-inset);
+            next.z = Mathf.Clamp(next.z,bnd.min.z+inset,bnd.max.z-inset);
+            return new Vector3(next.x-PlayerPosition.x,travel.y,next.z-PlayerPosition.z);
         }
 
         bool TryConsumeLessonAttack(RhythmAttackKind kind, out bool accepted)
         {
-            accepted = false;
-            if (!GuidedLessonsActive || GuidedLessonStage >= 3) return false;
-            if (!HasStarted || Paused || GuidedLessonStage != 2 || kind != RhythmAttackKind.Light ||
-                Clock.AudioElapsed - lessonEnteredAt < .80 || lessonStreak >= 3) return true;
-            int beat = Clock.NearestBeat(out double error);
-            if (beat == lessonLastAttemptBeat) return true;
-            lessonLastAttemptBeat = beat; lessonInputAt = Clock.AudioElapsed;
-            lessonInputOnBeat = Math.Abs(error) <= musicTrack.timingWindowSeconds;
-            lessonStreak = lessonInputOnBeat ? lessonStreak + 1 : 0;
-            if (lessonInputOnBeat)
-            {
-                audioSystem.Hit(true, Math.Abs(error) <= .06);
-                if (lessonStreak == 3) lessonSucceededAt = Clock.AudioElapsed;
-            }
-            // The same native light sequence animates the practice. Contacts are tagged so
-            // empty practice swings cannot spend charge, count as misses, or damage actors.
-            double songTime = Math.Max(actionClockCursor, Clock.AudioElapsed);
-            var request = Attacks.Request(RhythmAttackKind.Light, songTime); actionClockCursor = songTime;
-            ProcessAttackEvents(request.Events);
-            if(request.Accepted)hud?.ReportAcceptedAttack(request.RequestedPlan,request.Buffered);
-            GameplayEvent?.Invoke(lessonInputOnBeat ? "LessonTimingHit" : "LessonTimingMiss");
-            accepted = lessonInputOnBeat;
-            return true;
+            accepted=false;
+            return GuidedLessonsActive && GuidedLessonStage < 3;
+        }
+
+        // The one teaching actor cannot disappear before the requested four exercises are learned.
+        // Damage, hit reactions and grading are unchanged for every later encounter.
+        int TutorialHealthFloor(FreeEnemy target) => GuidedLessonsActive && GuidedLessonStage == 3 && IsTeachingEnemy(target) ? 1 : 0;
+        void ObserveTutorialAttack(FreeEnemy target,RhythmAttackPlan plan)
+        {
+            if (!GuidedLessonsActive || GuidedLessonStage != 3 || !IsTeachingEnemy(target) || lessonAdvanceAt >= 0) return;
+            lessonInputAt=Clock.AudioElapsed; lessonInputOnBeat=plan.OnBeat;
+            bool success = lessonCombatStep == 0 ? plan.Kind == RhythmAttackKind.Light :
+                lessonCombatStep == 1 ? plan.Kind == RhythmAttackKind.Heavy :
+                lessonCombatStep == 3 && plan.Kind == RhythmAttackKind.Light && plan.Perfect;
+            if (!success) return;
+            lessonSucceededAt=Clock.AudioElapsed;
+            if (lessonCombatStep == 3) { lessonStreak=1; EnterLesson(4); }
+            else lessonAdvanceAt=Clock.AudioElapsed+.45;
+        }
+        void ObserveTutorialCombo(FreeEnemy target)
+        {
+            if (!GuidedLessonsActive || GuidedLessonStage != 3 || !IsTeachingEnemy(target) || lessonCombatStep != 2 || lessonAdvanceAt >= 0) return;
+            lessonSucceededAt=Clock.AudioElapsed; lessonAdvanceAt=Clock.AudioElapsed+.45;
+            GameplayEvent?.Invoke("LessonComboLearned");
         }
 
         void PopulateGuidedLessonSnapshot(FreeCombatHudSnapshot value)
         {
             value.LessonStage = !HasStarted || !GuidedLessonsActive ? -1 : GuidedLessonStage;
-            value.LessonDirectionMask = lessonDirectionMask;
-            value.LessonIntroProgress = LessonIntroProgress;
-            value.LessonEnteredAt = lessonEnteredAt;
-            value.LessonSucceededAt = lessonSucceededAt;
-            value.LessonInputAt = lessonInputAt; value.LessonInputOnBeat = lessonInputOnBeat;
-            value.LessonShowTiming = GuidedLessonStage == 2;
-            value.LessonTitle = value.LessonInstruction = value.LessonKey = "";
-            value.LessonProgress = 0; value.LessonGoal = 4;
-            if (GuidedLessonStage == 1)
+            value.LessonStep = !HasStarted || !GuidedLessonsActive ? -1 : TutorialStep;
+            if (TeachingDropCameraActive) value.LessonStep=0;
+            value.LessonDirectionMask=lessonDirectionMask;value.LessonIntroProgress=LessonIntroProgress;
+            value.LessonEnteredAt=lessonEnteredAt;value.LessonSucceededAt=lessonSucceededAt;
+            value.LessonInputAt=lessonInputAt;value.LessonInputOnBeat=lessonInputOnBeat;
+            value.LessonShowTiming=TutorialStep==5;
+            value.LessonTitle=value.LessonInstruction=value.LessonKey="";
+            value.LessonProgress=lessonAdvanceAt>=0?1:0;value.LessonGoal=1;
+            if (GuidedLessonStage==1)
             {
-                value.LessonTitle = "Move"; value.LessonKey = "W A S D";
-                value.LessonInstruction = "Take a few steps\nin each direction.";
-                for (int i = 0; i < 4; i++) if ((lessonDirectionMask & (1 << i)) != 0) value.LessonProgress++;
+                value.LessonTitle="Move";value.LessonKey="W A S D";value.LessonInstruction="Walk on the carpet.";value.LessonGoal=4;value.LessonProgress=0;
+                for(int i=0;i<4;i++)if((lessonDirectionMask&(1<<i))!=0)value.LessonProgress++;
             }
-            else if (GuidedLessonStage == 2)
+            else if(GuidedLessonStage==3)
             {
-                value.LessonTitle = "Rhythm"; value.LessonKey = "O";
-                value.LessonInstruction = "Press O as light meets the star.\nStay on beat three times in a row.";
-                value.LessonProgress = lessonStreak; value.LessonGoal = 3;
-            }
-            else if (GuidedLessonStage == 3)
-            {
-                if(referenceGroundCombat)
-                {
-                    value.LessonTitle=lessonComboLearned?"Heavy Attack":"Finish the Phrase";
-                    value.LessonKey=lessonComboLearned?"P":"O";
-                    value.LessonInstruction=lessonComboLearned?"P takes two beats.\nLand a heavy attack on a puppet.":BeatHitPending?"Press O when the rings meet.\nAdd the final energy strike!":"Land O - O - O on a puppet.\nThen follow the closing rings.";
-                    value.LessonProgress=lessonComboLearned?1:0;value.LessonGoal=2;return;
-                }
-                value.LessonTitle = HeavyChargeReady ? "Ready" : "Charge";
-                value.LessonKey = HeavyChargeReady ? "P" : "O";
-                value.LessonInstruction = HeavyChargeReady ? "Press P to spend the full ring\nand unleash a heavy kick." : "Land 4 on-beat O hits.\nThe full ring unlocks one P.";
-                value.LessonProgress = LightChargePips;
+                if(lessonCombatStep==0){value.LessonTitle="Light attack";value.LessonKey="O";value.LessonInstruction=encounter!=null&&!encounter.Triggered?"Follow the carpet to your foe.":"Land one hit.";}
+                else if(lessonCombatStep==1){value.LessonTitle="Heavy attack";value.LessonKey="P";value.LessonInstruction="One press. Two beats.";}
+                else if(lessonCombatStep==2){value.LessonTitle="Combo";value.LessonKey="O  O  O";value.LessonInstruction="Land three linked light hits.";}
+                else{value.LessonTitle="Perfect timing";value.LessonKey="O";value.LessonInstruction="Strike as the lights meet.";}
             }
         }
     }
